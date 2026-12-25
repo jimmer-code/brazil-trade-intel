@@ -1225,6 +1225,9 @@ export function renderLocalizedLandingHtml(
           <a href="/sheets">/sheets</a>
           <a href="/pt">/pt</a>
           <a href="/cn">/cn</a>
+          <a href="/pt/calculadora-remessa-conforme-2026">Remessa Conforme 2026</a>
+          <a href="/cn/remessa-conforme-50-usd">50 美元新税法</a>
+          <a href="/pt/icms/sp">ICMS SP (27 UFs)</a>
           <a href="${APIFY_URL}" target="_blank" rel="noopener">Apify PPE</a>
           <a href="${PARTNERS_URL}" target="_blank" rel="noopener">Partners (25%)</a>
           <a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub</a>

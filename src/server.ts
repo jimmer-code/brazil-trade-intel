@@ -32,6 +32,7 @@ import {
   renderLocalizedLandingHtml,
   renderOpenApiSpec,
 } from './web/landing.ts';
+import { renderRobotsTxt, renderSeoPageHtml, renderSitemapXml } from './web/seo-pages.ts';
 import { renderSheetsHtml } from './web/sheets.ts';
 
 const WEBHOOK_MAX_BODY_BYTES = 256 * 1024;
@@ -1368,6 +1369,13 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           });
         } else if (method === 'GET' && path === '/sheets') {
           sendText(res, 200, 'text/html; charset=utf-8', sheetsHtml, { 'cache-control': 'public, max-age=300' });
+        } else if (method === 'GET' && path === '/robots.txt') {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          sendText(res, 200, 'text/plain; charset=utf-8', renderRobotsTxt(base), { 'cache-control': 'public, max-age=3600' });
+        } else if (method === 'GET' && path === '/sitemap.xml') {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          const lastmod = now().toISOString().slice(0, 10);
+          sendText(res, 200, 'application/xml; charset=utf-8', renderSitemapXml(base, lastmod), { 'cache-control': 'public, max-age=3600' });
         } else if (method === 'GET' && path === '/llms.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' });
@@ -1427,7 +1435,18 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         } else if (method === 'POST' && path === '/webhooks/mianbaoduo') {
           meta = await handleMianbaoduoWebhook(req, res);
         } else {
-          sendJson(res, 404, { error: 'not_found', message: `No route for ${method} ${path}` });
+          const seoBase = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          const seoHtml = method === 'GET' ? renderSeoPageHtml(path, seoBase, demoDefaultUsdBrl) : null;
+          if (seoHtml !== null) {
+            try {
+              store.recordSeoPageView(path, now().toISOString().slice(0, 10));
+            } catch {
+              // Keep SEO page rendering resilient if stats write fails.
+            }
+            sendText(res, 200, 'text/html; charset=utf-8', seoHtml, { 'cache-control': 'public, max-age=600' });
+          } else {
+            sendJson(res, 404, { error: 'not_found', message: `No route for ${method} ${path}` });
+          }
         }
       } catch (err) {
         if (err instanceof ValidationError) {

@@ -84,6 +84,11 @@ export type ReissueKeyResult =
     }
   | { ok: false; reason: 'not_found' | 'revoked' };
 
+export interface SeoPageStat {
+  path: string;
+  views: number;
+}
+
 export interface BillingStats {
   activeKeys: number;
   revokedKeys: number;
@@ -92,6 +97,7 @@ export interface BillingStats {
   totalCreditsConsumed: number;
   pendingDeliveries: number;
   dbSizeBytes: number;
+  seoTopPages: SeoPageStat[];
 }
 
 export interface SheetsQuotaResult {
@@ -261,6 +267,13 @@ CREATE TABLE IF NOT EXISTS pending_cn_orders (
   sku TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS seo_daily_views (
+  day TEXT NOT NULL,
+  path TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, path)
+);
 `;
 
 export interface PendingCnOrder {
@@ -283,6 +296,7 @@ export interface BillingStore {
   createPendingCnOrder(customerEmail: string, sku: string): PendingCnOrder;
   getPendingCnOrder(outOrderId: string): PendingCnOrder | null;
   reissueKeyByOrderId(orderId: string): ReissueKeyResult;
+  recordSeoPageView(path: string, day: string): void;
   ping(): boolean;
   getStats(): BillingStats;
   close(): void;
@@ -1416,6 +1430,23 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     });
   }
 
+  const upsertSeoViewStmt = db.prepare(`
+    INSERT INTO seo_daily_views (day, path, views)
+    VALUES (?, ?, 1)
+    ON CONFLICT (day, path) DO UPDATE SET views = views + 1
+  `);
+  const selectSeoTopPagesStmt = db.prepare(`
+    SELECT path, SUM(views) AS views
+    FROM seo_daily_views
+    GROUP BY path
+    ORDER BY views DESC, path ASC
+    LIMIT 20
+  `);
+
+  function recordSeoPageView(path: string, day: string): void {
+    upsertSeoViewStmt.run(day, path);
+  }
+
   function ping(): boolean {
     const row = db.prepare('SELECT 1 AS ok').get() as { ok: number } | undefined;
     return row?.ok === 1;
@@ -1440,6 +1471,12 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       }
     }
 
+    const seoRows = selectSeoTopPagesStmt.all() as Array<{ path: string; views: number }>;
+    const seoTopPages: SeoPageStat[] = seoRows.map(row => ({
+      path: row.path,
+      views: Number(row.views),
+    }));
+
     return {
       activeKeys: Number(activeRow.count),
       revokedKeys: Number(revokedRow.count),
@@ -1448,6 +1485,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       totalCreditsConsumed: Number(consumedRow.total),
       pendingDeliveries: Number(pendingRow.count),
       dbSizeBytes,
+      seoTopPages,
     };
   }
 
@@ -1486,6 +1524,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     createPendingCnOrder,
     getPendingCnOrder,
     reissueKeyByOrderId,
+    recordSeoPageView,
     ping,
     getStats,
     close() {
