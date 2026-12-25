@@ -5,8 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+User=brazil-trade-intel
+Group=brazil-trade-intel
 StateDirectory=brazil-trade-intel
+StateDirectoryMode=0750
 WorkingDirectory=/opt/brazil-trade-intel
 EnvironmentFile=/etc/brazil-trade-intel/env
 Environment=NODE_ENV=production

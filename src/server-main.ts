@@ -23,6 +23,8 @@ const app = createAppServer({
     deliveryWebhookUrl: process.env['DELIVERY_WEBHOOK_URL'],
     deliveryWebhookSecret: process.env['DELIVERY_WEBHOOK_SECRET'],
   },
+  allowDryRunDelivery: process.env['ALLOW_DRY_RUN_DELIVERY'] === '1',
+  adminToken: process.env['ADMIN_TOKEN'],
   publicBaseUrl: process.env['PUBLIC_BASE_URL'],
   trustProxy: process.env['TRUST_PROXY'] === 'true',
   logger: entry => {

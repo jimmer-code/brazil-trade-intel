@@ -306,9 +306,31 @@ describe('evaluateBrazilTrade unified service', () => {
     assert.equal(out.comexTrend?.ncmChapter, '3304');
     assert.equal(out.anvisaBarrier?.dominantBarrier, 'grau_1_notify');
     assert.equal(out.landedCost.marketplaces.length, 1);
-    assert.equal(out.billableEvents, 5); // core + cep + fx + comex + anvisa
+    assert.equal(out.billableEvents, 4); // core + cep + comex + anvisa (FX never adds an extra credit)
     assert.equal(out.sources.length, 4);
     assert.equal(out.computedAt, '2026-12-26T00:00:00.000Z');
+  });
+
+  it('charges only 1 credit when all upstream HTTP calls return 403', async () => {
+    const http = createHttpClient({
+      fetchImpl: async () => new Response('forbidden', { status: 403 }),
+    });
+
+    const out = await evaluateBrazilTrade(
+      {
+        fobUsd: 40,
+        cep: '66010-000',
+        ncmChapter: '3304',
+        productKeyword: 'serum',
+      },
+      { http, now: () => new Date('2026-12-26T00:00:00Z') },
+    );
+
+    assert.equal(out.routing, null);
+    assert.equal(out.fx.status, 'fallback');
+    assert.notEqual(out.comexTrend?.status, 'ok');
+    assert.notEqual(out.anvisaBarrier?.status, 'ok');
+    assert.equal(out.billableEvents, 1);
   });
 
   it('throws ValidationError on invalid request input', async () => {

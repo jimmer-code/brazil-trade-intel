@@ -280,10 +280,10 @@ export function renderLandingHtml(): string {
 
   <main class="container">
     <section class="hero">
-      <span class="badge"><span class="dot"></span>Zero-PII &bull; 2026 Remessa Conforme &bull; 27 Brazilian UFs</span>
+      <span class="badge"><span class="dot"></span>Zero-PII &bull; Lei 15.502/2026 Remessa Conforme &bull; 27 Brazilian UFs</span>
       <h1>Brazil landed-cost &amp; tax intelligence for APIs and AI agents.</h1>
       <p class="lead">
-        Compute exact 2026 Remessa Conforme vs. formal import cascading taxes, ICMS &ldquo;por dentro&rdquo; across all 27 UFs,
+        Compute exact Lei 15.502/2026 Remessa Conforme (0% II &le;$50; 60% &minus; $30 above $50) vs. formal import cascading taxes, ICMS &ldquo;por dentro&rdquo; across all 27 UFs,
         live BCB PTAX FX, CEP-to-UF routing, NCM trade momentum, and Shopee / Mercado Livre / TikTok Shop / Amazon BR fee cliffs.
       </p>
       <div class="hero-actions">
@@ -623,7 +623,7 @@ export function renderLlmsTxt(baseUrl = 'https://braziltradeintel.com'): string 
 - **Scale Monthly** (\`scale_monthly\`): $149/month — 100,000 credits/month
 
 ## Coverage (2026)
-- **Remessa Conforme (RTS)**: <= USD 50 (20% II), > USD 50 to USD 3,000 (60% II minus USD 20 deduction), > USD 3,000 cap detection with formal import fallback.
+- **Remessa Conforme (RTS, Lei 15.502/2026 eff. 2026-05-12)**: <= USD 50 (0% II), > USD 50 to USD 3,000 (60% II minus USD 30 deduction), > USD 3,000 cap detection with formal import fallback.
 - **27 Brazilian UFs**: Modal internal ICMS (17%–23%), 2026 Remessa Conforme ICMS (including Pará PA at 19%), interstate ICMS (4% imported, 7%/12% domestic), and DIFAL spread.
 - **Formal Import Cascading Tax**: II, IPI on (CIF + II), PIS/COFINS, Siscomex allocation, and ICMS "por dentro".
 - **Marketplace Fee Cliffs**: Shopee Brasil (R$80 / R$100 / R$200 fixed-fee jumps), Mercado Livre Brasil (R$79 mandatory free shipping), TikTok Shop Brasil (R$50 tier shift + 6% Shipping Program cap R$50), and Amazon Brasil (R$79 fulfillment cliff).
@@ -633,7 +633,8 @@ export function renderLlmsTxt(baseUrl = 'https://braziltradeintel.com'): string 
 - \`GET ${origin}/\` — Developer landing page, pricing, and interactive calculator
 - \`GET ${origin}/llms.txt\` — Machine-readable summary for AI agents & search
 - \`GET ${origin}/openapi.json\` — OpenAPI 3.1.0 specification
-- \`GET ${origin}/v1/healthz\` — Health status & aggregate non-PII billing stats
+- \`GET ${origin}/v1/healthz\` — Public liveness/DB status (\`{ status, version, dbOk, uptimeSec }\`)
+- \`GET ${origin}/v1/admin/stats\` — Aggregate non-PII billing stats (Bearer \`ADMIN_TOKEN\` required)
 - \`POST ${origin}/v1/demo/landed-cost\` — Rate-limited deterministic demo (15 req/min/IP, scrapers disabled)
 - \`POST ${origin}/v1/landed-cost\` — Authenticated landed-cost & trade intel API (\`x-api-key\` or \`Authorization: Bearer\`; debits \`billableEvents\` credits; returns \`X-Credits-Remaining\`)
 - \`POST ${origin}/mcp\` — Streamable JSON-RPC 2.0 MCP server (\`initialize\`, \`tools/list\`, \`tools/call\` for \`calculate_brazil_landed_cost\` and \`get_brazil_trade_intel\`)
@@ -713,12 +714,23 @@ export function renderOpenApiSpec(baseUrl = 'https://braziltradeintel.com'): Rec
     paths: {
       '/v1/healthz': {
         get: {
-          summary: 'Service health and aggregate non-PII billing stats',
+          summary: 'Public liveness and DB connectivity status',
           responses: {
             '200': {
-              description: 'Healthy response with aggregate counts only',
+              description: 'Healthy response ({ status, version, dbOk, uptimeSec })',
               content: { 'application/json': { schema: { type: 'object' } } },
             },
+          },
+        },
+      },
+      '/v1/admin/stats': {
+        get: {
+          summary: 'Aggregate non-PII billing stats (Bearer ADMIN_TOKEN required; 404 when unset)',
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': { description: 'Aggregate billing stats' },
+            '401': { description: 'Missing or invalid admin bearer token' },
+            '404': { description: 'ADMIN_TOKEN is not configured' },
           },
         },
       },

@@ -32,14 +32,13 @@
     "destinationUf": {
       "title": "Destination State (UF)",
       "type": "string",
-      "description": "2-letter Brazilian destination UF code (overridden by CEP when destinationUf is omitted).",
+      "description": "2-letter Brazilian destination UF code (omit to resolve from CEP; falls back to SP if neither is given).",
       "editor": "select",
       "enum": [
         "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO",
         "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
         "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"
-      ],
-      "default": "SP"
+      ]
     },
     "cep": {
       "title": "Destination CEP (Optional, +$0.001)",

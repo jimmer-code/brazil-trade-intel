@@ -123,21 +123,21 @@ export async function runMonitor(options: MonitorOptions = {}): Promise<MonitorS
 
     const checks: MonitorCheckResult[] = [];
 
-    // 1. /v1/healthz HTTP 200, ok === true, dbOk === true, latency < threshold
+    // 1. /v1/healthz HTTP 200, status === 'ok', dbOk === true, latency < threshold
     {
       const t0 = Date.now();
       try {
         const res = await fetchFn(`${baseUrl}/v1/healthz`, { signal: AbortSignal.timeout(latencyThresholdMs + 2000) });
         const latencyMs = Date.now() - t0;
-        const body = (await res.json()) as { ok?: boolean; dbOk?: boolean };
-        const ok = res.status === 200 && body.ok === true && body.dbOk === true && latencyMs < latencyThresholdMs;
+        const body = (await res.json()) as { status?: string; dbOk?: boolean };
+        const ok = res.status === 200 && body.status === 'ok' && body.dbOk === true && latencyMs < latencyThresholdMs;
         checks.push({
           name: 'healthz',
           ok,
           latencyMs,
           detail: ok
-            ? 'HTTP 200 ok=true dbOk=true'
-            : `status=${res.status} ok=${String(body.ok)} dbOk=${String(body.dbOk)} latency=${latencyMs}ms`,
+            ? 'HTTP 200 status=ok dbOk=true'
+            : `status=${res.status} healthStatus=${String(body.status)} dbOk=${String(body.dbOk)} latency=${latencyMs}ms`,
         });
       } catch (err) {
         checks.push({

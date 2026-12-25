@@ -1,17 +1,33 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { connect, createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   PPE_EVENT_PRICES_USD,
+  resolveStandbyPort,
   runApifyActor,
   type ApifyActorRuntime,
   type PpeEventName,
 } from '../src/apify-main.ts';
-import type { HttpClient, HttpJsonResponse, HttpResponse } from '../src/connectors/http.ts';
+import { createHttpClient, type HttpClient, type HttpJsonResponse, type HttpResponse } from '../src/connectors/http.ts';
 import { assertNoUrlInPostText, generateDailySignal } from '../scripts/generate-daily-signal.ts';
 import { buildNtfyPayload, runMonitor } from '../scripts/monitor.ts';
+
+function rawTcpRequest(port: number, raw: string): Promise<string> {
+  return new Promise((resolveRes, rejectRes) => {
+    const socket = connect({ host: '127.0.0.1', port }, () => {
+      socket.write(raw);
+    });
+    let out = '';
+    socket.on('data', chunk => {
+      out += chunk.toString('utf8');
+    });
+    socket.on('end', () => resolveRes(out));
+    socket.on('error', rejectRes);
+  });
+}
 
 function createMockHttp(): HttpClient {
   const csvSample = [
@@ -129,6 +145,158 @@ describe('Apify PPE Actor, Standby MCP, Monitor & Signal Kit', () => {
     assert.equal(ppe['cep-routing']?.eventPriceUsd, PPE_EVENT_PRICES_USD['cep-routing']);
     assert.equal(ppe['comex-trade-trend']?.eventPriceUsd, PPE_EVENT_PRICES_USD['comex-trade-trend']);
     assert.equal(ppe['anvisa-compliance-check']?.eventPriceUsd, PPE_EVENT_PRICES_USD['anvisa-compliance-check']);
+
+    // Ensure destinationUf has no default "SP" so PA CEP resolves to PA.
+    const schema = JSON.parse(readFileSync(resolve('.actor/input_schema.json'), 'utf8')) as {
+      properties: { destinationUf: { default?: string } };
+    };
+    assert.equal(schema.properties.destinationUf.default, undefined);
+  });
+
+  it('prioritizes ACTOR_WEB_SERVER_PORT, handles GET // without crashing, and fails loudly without simulation', async () => {
+    assert.equal(
+      resolveStandbyPort({ ACTOR_WEB_SERVER_PORT: '5123', APIFY_ACTOR_STANDBY_PORT: '5222', PORT: '5333' }),
+      5123,
+    );
+    assert.equal(
+      resolveStandbyPort({ APIFY_ACTOR_STANDBY_PORT: '5222', PORT: '5333' }),
+      5222,
+    );
+    assert.equal(resolveStandbyPort({ PORT: '5333' }), 5333);
+
+    // Fails loudly when apify SDK is missing and APIFY_SIMULATE is not enabled.
+    await assert.rejects(
+      () => runApifyActor({ mode: 'batch', simulate: false, env: {} }),
+      /Failed to load 'apify' SDK/,
+    );
+
+    const customPort = await new Promise<number>((resolvePort, rejectPort) => {
+      const probe = createNetServer();
+      probe.once('error', rejectPort);
+      probe.listen(0, '127.0.0.1', () => {
+        const addr = probe.address();
+        const port = typeof addr === 'object' && addr ? addr.port : 0;
+        probe.close(err => (err ? rejectPort(err) : resolvePort(port)));
+      });
+    });
+    assert.ok(customPort > 0);
+
+    const tracker = createFakeRuntime({});
+    const standby = await runApifyActor({
+      mode: 'standby',
+      simulate: true,
+      runtime: tracker.runtime,
+      http: createMockHttp(),
+      host: '127.0.0.1',
+      env: { ACTOR_WEB_SERVER_PORT: String(customPort), APIFY_ACTOR_STANDBY_PORT: '9999' },
+    });
+    assert.equal(standby.mode, 'standby');
+    assert.equal(standby.port, customPort);
+    try {
+      const badResp = await rawTcpRequest(
+        standby.port,
+        'GET // HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
+      );
+      assert.match(badResp, /^HTTP\/1\.1 400\b/);
+      const okHealth = await fetch(`http://127.0.0.1:${standby.port}/v1/healthz`);
+      assert.equal(okHealth.status, 200);
+    } finally {
+      await standby.close();
+    }
+  });
+
+  it('resolves PA CEP to PA (19% ICMS), charges only $0.004 when upstreams return 403, stops on eventChargeLimitReached, and isolates bad batch items', async () => {
+    const paTracker = createFakeRuntime({
+      fobUsd: 40,
+      cep: '66010-020',
+      usdBrlRate: 5.5,
+    });
+    const paRes = await runApifyActor({
+      mode: 'batch',
+      simulate: true,
+      runtime: paTracker.runtime,
+      http: createMockHttp(),
+      now: () => new Date('2026-05-15T10:00:00.000Z'),
+    });
+    assert.equal(paRes.mode, 'batch');
+    assert.equal(paRes.results[0]?.request.destinationUf, 'PA');
+    assert.equal(paRes.results[0]?.landedCost.remessaConforme?.icmsRatePct, 19);
+    assert.equal(paRes.results[0]?.landedCost.remessaConforme?.landedCostUsd, 49.38);
+
+    // All upstreams returning 403 -> charge only $0.004 (landed-cost-calculation)
+    const errTracker = createFakeRuntime({
+      fobUsd: 40,
+      cep: '66010-020',
+      ncmChapter: '3304',
+      productKeyword: 'serum',
+    });
+    const errRes = await runApifyActor({
+      mode: 'batch',
+      simulate: true,
+      runtime: errTracker.runtime,
+      http: createHttpClient({ fetchImpl: async () => new Response('blocked', { status: 403 }) }),
+      now: () => new Date('2026-05-15T10:00:00.000Z'),
+    });
+    assert.equal(errRes.mode, 'batch');
+    assert.equal(errRes.totalChargedUsd, 0.004);
+    assert.equal(errRes.itemizedCharges['landed-cost-calculation'], 1);
+    assert.equal(errRes.itemizedCharges['cep-routing'], 0);
+    assert.equal(errRes.itemizedCharges['comex-trade-trend'], 0);
+    assert.equal(errRes.itemizedCharges['anvisa-compliance-check'], 0);
+
+    // Per-item error isolation in batch mode
+    const isoTracker = createFakeRuntime({
+      items: [
+        { fobUsd: 25, destinationUf: 'SP', usdBrlRate: 5.5 },
+        { fobUsd: -5, destinationUf: 'SP' }, // invalid item
+        { fobUsd: 40, destinationUf: 'PA', usdBrlRate: 5.5 },
+      ],
+    });
+    const isoRes = await runApifyActor({
+      mode: 'batch',
+      simulate: true,
+      runtime: isoTracker.runtime,
+      http: createMockHttp(),
+    });
+    assert.equal(isoRes.mode, 'batch');
+    assert.equal(isoRes.itemsProcessed, 2);
+    assert.equal(isoRes.errors.length, 1);
+    assert.equal(isoRes.errors[0]?.itemIndex, 1);
+    assert.equal(isoRes.totalChargedUsd, 0.008);
+    assert.equal(isoTracker.pushed.length, 3);
+
+    // eventChargeLimitReached stops charging and excludes uncharged item from ledger
+    let chargeCount = 0;
+    const limitPushed: unknown[] = [];
+    const limitRuntime: ApifyActorRuntime = {
+      async init() {},
+      async getInput() {
+        return {
+          items: [
+            { fobUsd: 25, destinationUf: 'SP', usdBrlRate: 5.5 },
+            { fobUsd: 40, destinationUf: 'PA', usdBrlRate: 5.5 },
+          ],
+        };
+      },
+      async charge() {
+        chargeCount++;
+        return { eventChargeLimitReached: chargeCount >= 2 };
+      },
+      async pushData(item) {
+        limitPushed.push(item);
+      },
+      async exit() {},
+    };
+    const limitRes = await runApifyActor({
+      mode: 'batch',
+      simulate: true,
+      runtime: limitRuntime,
+      http: createMockHttp(),
+    });
+    assert.equal(limitRes.mode, 'batch');
+    assert.equal(limitRes.chargeLimitReached, true);
+    assert.equal(limitRes.itemsProcessed, 1);
+    assert.equal(limitRes.totalChargedUsd, 0.004);
   });
 
   it('bills exact itemized PPE events in batch mode and respects include* toggles', async () => {
@@ -293,6 +461,9 @@ describe('Apify PPE Actor, Standby MCP, Monitor & Signal Kit', () => {
       assertNoUrlInPostText(payload.text);
       assert.throws(() => assertNoUrlInPostText('Check https://example.com today'));
       assert.ok(svg.includes('width="1200" height="675"'));
+      assert.ok(svg.includes('viewBox="0 0 1200 675"'));
+      assert.ok(svg.includes('$48.19'));
+      assert.ok(svg.includes('$49.38'));
       assert.ok(svg.includes('braziltradeintel.com'));
       assert.ok(!svg.includes('fonts.googleapis.com'));
       assert.ok(!svg.includes('<image'));

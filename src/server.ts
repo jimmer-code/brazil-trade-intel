@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import {
   CreemError,
@@ -13,14 +13,17 @@ import { BillingError, createBillingStore, type BillingStore } from './billing/s
 import type { HttpClient } from './connectors/http.ts';
 import { evaluateBrazilTrade } from './service.ts';
 import { DEFAULT_USD_BRL_FALLBACK, parseLandedCostRequest } from './tax-engine.ts';
-import { BRAZIL_UF_CODES, ValidationError } from './types.ts';
+import { BRAZIL_UF_CODES, ValidationError, type LandedCostRequest } from './types.ts';
 import { renderLandingHtml, renderLlmsTxt, renderOpenApiSpec } from './web/landing.ts';
 
 const WEBHOOK_MAX_BODY_BYTES = 256 * 1024;
 const JSON_MAX_BODY_BYTES = 64 * 1024;
 const DEMO_RATE_LIMIT_MAX = 15;
 const DEMO_RATE_LIMIT_WINDOW_MS = 60_000;
+const CHECKOUT_RATE_LIMIT_MAX = 10;
+const CHECKOUT_RATE_LIMIT_WINDOW_MS = 60_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SERVICE_VERSION = '0.1.0';
 
 export interface AccessLogEntry {
   method: string;
@@ -36,6 +39,8 @@ export interface AppServerConfig {
   creem?: CreemConfig;
   creemWebhookSecret?: string;
   delivery?: DeliveryConfig;
+  allowDryRunDelivery?: boolean;
+  adminToken?: string;
   publicBaseUrl?: string;
   env?: NodeJS.ProcessEnv;
   http?: HttpClient;
@@ -44,6 +49,7 @@ export interface AppServerConfig {
   now?: () => Date;
   trustProxy?: boolean;
   demoRateLimitMax?: number;
+  checkoutRateLimitMax?: number;
   demoDefaultUsdBrlRate?: number;
   logger?: (entry: AccessLogEntry) => void;
 }
@@ -65,6 +71,20 @@ class InvalidJsonError extends Error {
   constructor() {
     super('Request body must be valid JSON');
     this.name = 'InvalidJsonError';
+  }
+}
+
+export function parseRequestUrl(rawUrl: string | undefined, hostHeader?: string | undefined): URL | null {
+  try {
+    const candidate = rawUrl ?? '/';
+    // Reject protocol-relative paths like "//" that throw or parse as external hosts in URL().
+    if (candidate.startsWith('//')) return null;
+    const baseHost = typeof hostHeader === 'string' && /^[a-zA-Z0-9.:[\]-]+$/.test(hostHeader.trim())
+      ? hostHeader.trim()
+      : 'localhost';
+    return new URL(candidate, `http://${baseHost}`);
+  } catch {
+    return null;
   }
 }
 
@@ -116,6 +136,31 @@ function extractApiKey(req: IncomingMessage): string | null {
     if (match?.[1]) return match[1].trim();
   }
   return null;
+}
+
+function extractBearerToken(req: IncomingMessage): string | null {
+  const auth = req.headers['authorization'];
+  if (typeof auth === 'string') {
+    const match = /^Bearer\s+(\S+)$/i.exec(auth.trim());
+    if (match?.[1]) return match[1].trim();
+  }
+  return null;
+}
+
+function safeTokenEquals(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function computeMaxRequiredCredits(parsed: LandedCostRequest): number {
+  return (
+    1 +
+    (parsed.cep ? 1 : 0) +
+    (parsed.ncmChapter ? 1 : 0) +
+    (parsed.productKeyword ? 1 : 0)
+  );
 }
 
 function readRawBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
@@ -206,18 +251,26 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Strips scraper/lookup triggers so public demo and deterministic MCP calls never scrape external sites.
+ * Strips upstream enrichment triggers without injecting a fake usdBrlRate override.
  */
-function sanitizeDeterministicInput(
-  raw: Record<string, unknown>,
-  defaultUsdBrlRate: number,
-): Record<string, unknown> {
+function stripUpstreamTriggers(raw: Record<string, unknown>): Record<string, unknown> {
   const copy: Record<string, unknown> = { ...raw };
   delete copy['ncmChapter'];
   delete copy['productKeyword'];
   delete copy['cep'];
   copy['includeComexTrend'] = false;
   copy['includeAnvisaCheck'] = false;
+  return copy;
+}
+
+/**
+ * Strips scraper/lookup triggers and defaults FX for the public unauthenticated demo endpoint.
+ */
+function sanitizeDemoInput(
+  raw: Record<string, unknown>,
+  defaultUsdBrlRate: number,
+): Record<string, unknown> {
+  const copy = stripUpstreamTriggers(raw);
   if (copy['usdBrlRate'] === undefined || copy['usdBrlRate'] === null) {
     copy['usdBrlRate'] = defaultUsdBrlRate;
   }
@@ -244,12 +297,12 @@ const LANDED_COST_INPUT_SCHEMA = {
 const MCP_TOOLS = [
   {
     name: 'calculate_brazil_landed_cost',
-    description: 'Deterministic 2026 Brazil landed-cost calculator (Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, and 4 marketplace fee cliffs). Costs 1 credit.',
+    description: '2026 Brazil landed-cost calculator (Lei 15.502/2026 Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, and 4 marketplace fee cliffs). Uses cached live BCB PTAX FX unless usdBrlRate is supplied. Costs 1 credit.',
     inputSchema: LANDED_COST_INPUT_SCHEMA,
   },
   {
     name: 'get_brazil_trade_intel',
-    description: 'Full Brazil trade intelligence including landed cost plus optional live BCB PTAX FX, CEP-to-UF routing, MDIC Comex Stat NCM trend, and ANVISA cosmetics barrier check. Costs 1-5 credits depending on included connectors.',
+    description: 'Full Brazil trade intelligence including landed cost plus optional live BCB PTAX FX, CEP-to-UF routing, MDIC Comex Stat NCM trend, and ANVISA cosmetics barrier check. Costs 1-4 credits depending on succeeded enrichments.',
     inputSchema: {
       ...LANDED_COST_INPUT_SCHEMA,
       properties: {
@@ -286,10 +339,14 @@ function resolvePublicBaseUrl(req: IncomingMessage, configured: string | undefin
   return 'http://127.0.0.1:4361';
 }
 
-function isValidHttpUrl(value: string): boolean {
+function isSameOriginHttpUrl(candidate: string, baseUrl: string): boolean {
   try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    const parsedCandidate = new URL(candidate);
+    const parsedBase = new URL(baseUrl);
+    if (parsedCandidate.protocol !== 'http:' && parsedCandidate.protocol !== 'https:') {
+      return false;
+    }
+    return parsedCandidate.origin === parsedBase.origin;
   } catch {
     return false;
   }
@@ -301,11 +358,18 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const store = createBillingStore({ dbPath: config.dbPath, env, now });
   const creemConfig: CreemConfig = config.creem ?? {};
   const deliveryConfig: DeliveryConfig = config.delivery ?? {};
+  const hasDeliveryProvider = Boolean(
+    deliveryConfig.deliveryWebhookUrl?.trim() || deliveryConfig.resendApiKey?.trim(),
+  );
+  const allowDryRunDelivery = config.allowDryRunDelivery ?? env['ALLOW_DRY_RUN_DELIVERY'] === '1';
+  const adminToken = (config.adminToken ?? env['ADMIN_TOKEN'] ?? '').trim();
   const webhookSecret = config.creemWebhookSecret ?? '';
   const trustProxy = config.trustProxy ?? false;
   const demoRateMax = config.demoRateLimitMax ?? DEMO_RATE_LIMIT_MAX;
+  const checkoutRateMax = config.checkoutRateLimitMax ?? CHECKOUT_RATE_LIMIT_MAX;
   const demoDefaultUsdBrl = config.demoDefaultUsdBrlRate ?? DEFAULT_USD_BRL_FALLBACK;
   const checkDemoLimit = createSlidingWindowRateLimiter(demoRateMax, DEMO_RATE_LIMIT_WINDOW_MS);
+  const checkCheckoutLimit = createSlidingWindowRateLimiter(checkoutRateMax, CHECKOUT_RATE_LIMIT_WINDOW_MS);
   const startedAtMs = Date.now();
   const landingHtml = renderLandingHtml();
 
@@ -346,7 +410,8 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return { note: 'validation_error_no_charge' };
     }
 
-    // Check API key before hitting any upstream connectors.
+    // Pre-check API key and max possible credits BEFORE hitting any upstream connectors.
+    const maxCredits = computeMaxRequiredCredits(validated.value);
     const inspection = store.inspectApiKey(rawKey);
     if (!inspection.ok) {
       if (inspection.reason === 'revoked') {
@@ -356,8 +421,13 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       sendJson(res, 401, { error: 'invalid_api_key', message: 'API key not recognized' });
       return { note: 'invalid_key' };
     }
-    if (inspection.creditsRemaining < 1) {
-      sendJson(res, 402, { error: 'insufficient_credits', message: 'API key has insufficient credits', creditsRemaining: 0 });
+    if (inspection.creditsRemaining < maxCredits) {
+      sendJson(res, 402, {
+        error: 'insufficient_credits',
+        message: `Request may require up to ${maxCredits} credits, but only ${inspection.creditsRemaining} remain`,
+        creditsRequired: maxCredits,
+        creditsRemaining: inspection.creditsRemaining,
+      });
       return { keyPrefix: inspection.keyPrefix, note: 'insufficient_credits' };
     }
 
@@ -423,7 +493,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return;
     }
 
-    const sanitized = sanitizeDeterministicInput(parsedBody, demoDefaultUsdBrl);
+    const sanitized = sanitizeDemoInput(parsedBody, demoDefaultUsdBrl);
     const validated = parseLandedCostRequest(sanitized);
     if (!validated.ok) {
       sendJson(res, 400, validated.error.toJSON());
@@ -482,7 +552,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           capabilities: { tools: {} },
           serverInfo: {
             name: 'brazil-trade-intel',
-            version: '0.1.0',
+            version: SERVICE_VERSION,
           },
         },
       });
@@ -532,16 +602,17 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       }
 
       const effectiveInput = toolName === 'calculate_brazil_landed_cost'
-        ? sanitizeDeterministicInput(rawArgs, demoDefaultUsdBrl)
+        ? stripUpstreamTriggers(rawArgs)
         : rawArgs;
 
-      // Validate arguments BEFORE debiting credits.
+      // Validate arguments BEFORE checking credits or calling upstream APIs.
       const validated = parseLandedCostRequest(effectiveInput);
       if (!validated.ok) {
         jsonRpcError(res, 400, id, -32602, validated.error.message, validated.error.toJSON());
         return { note: 'mcp_validation_error' };
       }
 
+      const maxCredits = computeMaxRequiredCredits(validated.value);
       const inspection = store.inspectApiKey(rawKey);
       if (!inspection.ok) {
         if (inspection.reason === 'revoked') {
@@ -551,8 +622,11 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         jsonRpcError(res, 401, id, -32001, 'Invalid API key');
         return { note: 'mcp_invalid_key' };
       }
-      if (inspection.creditsRemaining < 1) {
-        jsonRpcError(res, 402, id, -32002, 'Insufficient credits');
+      if (inspection.creditsRemaining < maxCredits) {
+        jsonRpcError(res, 402, id, -32002, 'Insufficient credits', {
+          creditsRequired: maxCredits,
+          creditsRemaining: inspection.creditsRemaining,
+        });
         return { keyPrefix: inspection.keyPrefix, note: 'mcp_insufficient_credits' };
       }
 
@@ -599,6 +673,16 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   }
 
   async function handleCheckout(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const ip = getClientIp(req, trustProxy);
+    const limit = checkCheckoutLimit(ip, now().getTime());
+    if (!limit.allowed) {
+      sendJson(res, 429, {
+        error: 'rate_limit_exceeded',
+        message: 'Checkout rate limit reached (10 requests per minute). Please retry shortly.',
+      }, { 'Retry-After': String(limit.retryAfterSec) });
+      return;
+    }
+
     let rawBody: Buffer;
     try {
       rawBody = await readRawBody(req, JSON_MAX_BODY_BYTES);
@@ -635,12 +719,16 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return;
     }
 
-    const defaultSuccessUrl = `${resolvePublicBaseUrl(req, config.publicBaseUrl)}/?checkout=success`;
+    const baseUrl = resolvePublicBaseUrl(req, config.publicBaseUrl);
+    const defaultSuccessUrl = `${baseUrl}/?checkout=success`;
     const successUrl = typeof payload['successUrl'] === 'string' && payload['successUrl'].trim().length > 0
       ? payload['successUrl'].trim()
       : defaultSuccessUrl;
-    if (!isValidHttpUrl(successUrl)) {
-      sendJson(res, 400, { error: 'invalid_success_url', message: 'successUrl must be a valid http/https URL' });
+    if (!isSameOriginHttpUrl(successUrl, baseUrl)) {
+      sendJson(res, 400, {
+        error: 'invalid_success_url',
+        message: 'successUrl must be an http/https URL matching the public server origin',
+      });
       return;
     }
 
@@ -711,6 +799,15 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       throw err;
     }
 
+    // Fail closed if this webhook needs to deliver a key and no delivery provider is configured.
+    if (!hasDeliveryProvider && !allowDryRunDelivery && store.wouldMintOrRedeliver(event)) {
+      sendJson(res, 503, {
+        error: 'delivery_not_configured',
+        message: 'No API key delivery provider configured (set DELIVERY_WEBHOOK_URL or RESEND_API_KEY, or ALLOW_DRY_RUN_DELIVERY=1 for tests).',
+      });
+      return { note: 'delivery_not_configured_503' };
+    }
+
     let result;
     try {
       result = store.processBillingEvent(event);
@@ -722,7 +819,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       throw err;
     }
 
-    // Dispatch minted key out-of-band; NEVER return plaintext apiKey in webhook HTTP response.
+    // Dispatch minted/rotated key out-of-band; NEVER return plaintext apiKey in webhook HTTP response.
     let deliveryNote: string | undefined;
     if (result.apiKey && result.customerEmail && result.keyPrefix && result.planCode && result.creditsGranted) {
       const delivery = await dispatchApiKeyDelivery(
@@ -743,27 +840,61 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         lastError: delivery.lastError ?? null,
       });
       deliveryNote = delivery.note;
+
+      if (delivery.status === 'failed') {
+        sendJson(res, 502, {
+          ok: false,
+          error: 'delivery_failed',
+          message: 'API key delivery failed; webhook should be retried.',
+          eventType: result.eventType,
+          keyPrefix: result.keyPrefix,
+        });
+        return { keyPrefix: result.keyPrefix, note: deliveryNote };
+      }
     }
 
     sendJson(res, 200, {
       ok: true,
       idempotent: result.idempotent,
       eventType: result.eventType,
+      action: result.action,
       keyPrefix: result.keyPrefix,
       creditsRemaining: result.creditsRemaining,
     });
     return { keyPrefix: result.keyPrefix, note: deliveryNote ?? result.action };
   }
 
+  function handleAdminStats(req: IncomingMessage, res: ServerResponse): void {
+    if (!adminToken) {
+      sendJson(res, 404, { error: 'not_found', message: 'Not found' });
+      return;
+    }
+    const provided = extractBearerToken(req);
+    if (!provided || !safeTokenEquals(provided, adminToken)) {
+      sendJson(res, 401, { error: 'unauthorized', message: 'Valid admin bearer token required' });
+      return;
+    }
+    sendJson(res, 200, store.getStats());
+  }
+
   const server = createServer((req, res) => {
     const startMs = Date.now();
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = url.pathname;
-    const method = (req.method ?? 'GET').toUpperCase();
+    let method = 'UNKNOWN';
+    let path = '/';
 
     void (async () => {
       let meta: { keyPrefix?: string | null; note?: string } = {};
       try {
+        method = (req.method ?? 'GET').toUpperCase();
+        const url = parseRequestUrl(req.url, req.headers.host);
+        if (!url) {
+          path = String(req.url ?? '').slice(0, 128);
+          sendJson(res, 400, { error: 'invalid_url', message: 'Malformed request URL' });
+          meta = { note: 'invalid_url' };
+          return;
+        }
+        path = url.pathname;
+
         if (method === 'GET' && path === '/') {
           sendText(res, 200, 'text/html; charset=utf-8', landingHtml, { 'cache-control': 'public, max-age=300' });
         } else if (method === 'GET' && path === '/llms.txt') {
@@ -773,26 +904,25 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendJson(res, 200, renderOpenApiSpec(base), { 'cache-control': 'public, max-age=300' });
         } else if (method === 'GET' && path === '/v1/healthz') {
+          const uptimeSec = Math.round((Date.now() - startedAtMs) / 1000);
           try {
-            const billing = store.getStats();
-            sendJson(res, 200, {
-              ok: true,
-              dbOk: true,
-              service: 'brazil-trade-intel',
-              version: '0.1.0',
-              uptimeSeconds: Math.round((Date.now() - startedAtMs) / 1000),
-              billing,
+            const dbOk = store.ping();
+            sendJson(res, dbOk ? 200 : 503, {
+              status: dbOk ? 'ok' : 'error',
+              version: SERVICE_VERSION,
+              dbOk,
+              uptimeSec,
             });
           } catch {
             sendJson(res, 503, {
-              ok: false,
+              status: 'error',
+              version: SERVICE_VERSION,
               dbOk: false,
-              service: 'brazil-trade-intel',
-              version: '0.1.0',
-              uptimeSeconds: Math.round((Date.now() - startedAtMs) / 1000),
-              error: 'database_unavailable',
+              uptimeSec,
             });
           }
+        } else if (method === 'GET' && path === '/v1/admin/stats') {
+          handleAdminStats(req, res);
         } else if (method === 'POST' && path === '/v1/demo/landed-cost') {
           await handleDemo(req, res);
         } else if (method === 'POST' && path === '/v1/landed-cost') {
@@ -814,14 +944,18 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           meta = { note: err instanceof Error ? err.name : 'error' };
         }
       } finally {
-        log({
-          method,
-          path,
-          status: res.statusCode,
-          durationMs: Date.now() - startMs,
-          keyPrefix: meta.keyPrefix ?? null,
-          note: meta.note,
-        });
+        try {
+          log({
+            method,
+            path,
+            status: res.statusCode,
+            durationMs: Date.now() - startMs,
+            keyPrefix: meta.keyPrefix ?? null,
+            note: meta.note,
+          });
+        } catch {
+          // Never let logger errors crash the HTTP process.
+        }
       }
     })();
   });

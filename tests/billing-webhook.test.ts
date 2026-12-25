@@ -126,35 +126,170 @@ describe('SQLite WAL billing store', () => {
     });
   });
 
-  it('tops up existing subscription key on subscription.paid and mints when missing', async () => {
+  it('grants subscription credits ONLY on subscription.paid across all event arrival orders', async () => {
+    const orders: Array<Array<'checkout' | 'active' | 'paid'>> = [
+      ['checkout', 'active', 'paid'],
+      ['active', 'paid', 'checkout'],
+      ['paid', 'active', 'checkout'],
+    ];
+
+    for (const seq of orders) {
+      await withTempDb(dbPath => {
+        const store = createBillingStore({ dbPath });
+        try {
+          let mintedCount = 0;
+          let mintedKey: string | undefined;
+          let mintedPrefix: string | null = null;
+
+          for (const step of seq) {
+            if (step === 'checkout') {
+              const r = store.processBillingEvent({
+                eventId: 'evt_sub_co',
+                eventType: 'checkout.completed',
+                customerEmail: 'team@acme.io',
+                planCode: 'pro_monthly',
+                orderId: 'ord_sub_1',
+                subscriptionId: 'sub_abc',
+                orderAmountCents: 4900,
+              });
+              assert.equal(r.action, 'ignored_subscription_checkout');
+              assert.equal(r.creditsGranted, 0);
+              assert.equal(r.apiKey, undefined);
+            } else if (step === 'active') {
+              const r = store.processBillingEvent({
+                eventId: 'evt_sub_active',
+                eventType: 'subscription.active',
+                customerEmail: 'team@acme.io',
+                planCode: 'pro_monthly',
+                subscriptionId: 'sub_abc',
+              });
+              assert.equal(r.action, 'synced');
+              assert.equal(r.creditsGranted, 0);
+              assert.equal(r.apiKey, undefined);
+            } else {
+              const r = store.processBillingEvent({
+                eventId: 'evt_sub_paid_1',
+                eventType: 'subscription.paid',
+                customerEmail: 'team@acme.io',
+                planCode: 'pro_monthly',
+                subscriptionId: 'sub_abc',
+                orderAmountCents: 4900,
+              });
+              assert.equal(r.action, 'minted');
+              assert.equal(r.creditsRemaining, 25000);
+              assert.ok(r.apiKey);
+              mintedCount++;
+              mintedKey = r.apiKey;
+              mintedPrefix = r.keyPrefix;
+            }
+          }
+
+          assert.equal(mintedCount, 1);
+          assert.ok(mintedKey);
+          const inspected = store.inspectApiKey(mintedKey);
+          assert.equal(inspected.ok, true);
+          if (inspected.ok) assert.equal(inspected.creditsRemaining, 25000);
+
+          const renewal = store.processBillingEvent({
+            eventId: 'evt_sub_paid_2',
+            eventType: 'subscription.paid',
+            planCode: 'pro_monthly',
+            subscriptionId: 'sub_abc',
+            orderAmountCents: 4900,
+          });
+          assert.equal(renewal.action, 'topped_up');
+          assert.equal(renewal.keyPrefix, mintedPrefix);
+          assert.equal(renewal.creditsRemaining, 50000);
+          assert.equal(renewal.apiKey, undefined);
+
+          const stats = store.getStats();
+          assert.equal(stats.activeKeys, 1);
+          assert.equal(stats.totalCreditsGranted, 50000);
+        } finally {
+          store.close();
+        }
+      });
+    }
+  });
+
+  it('handles out-of-order refund tombstone, partial refund, dispute.created, and pendingDeliveries counts', async () => {
     await withTempDb(dbPath => {
       const store = createBillingStore({ dbPath });
       try {
-        const first = store.processBillingEvent({
-          eventId: 'evt_sub_active_1',
-          eventType: 'subscription.active',
-          customerEmail: 'team@acme.io',
-          planCode: 'pro_monthly',
-          subscriptionId: 'sub_abc',
+        // 1. Out-of-order refund BEFORE checkout.completed -> tombstone prevents usable key
+        const earlyRefund = store.processBillingEvent({
+          eventId: 'evt_early_refund',
+          eventType: 'refund.created',
+          orderId: 'ord_tomb',
         });
-        assert.equal(first.action, 'minted');
-        assert.equal(first.creditsRemaining, 25000);
-        assert.ok(first.apiKey);
+        assert.equal(earlyRefund.action, 'revoked');
 
-        const second = store.processBillingEvent({
-          eventId: 'evt_sub_paid_2',
-          eventType: 'subscription.paid',
-          planCode: 'pro_monthly',
-          subscriptionId: 'sub_abc',
+        const lateCheckout = store.processBillingEvent({
+          eventId: 'evt_late_checkout',
+          eventType: 'checkout.completed',
+          customerEmail: 'late@example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_tomb',
+          orderAmountCents: 1900,
         });
-        assert.equal(second.action, 'topped_up');
-        assert.equal(second.keyPrefix, first.keyPrefix);
-        assert.equal(second.creditsRemaining, 50000);
-        assert.equal(second.apiKey, undefined);
+        assert.equal(lateCheckout.action, 'revoked');
+        assert.equal(lateCheckout.creditsRemaining, 0);
+        assert.equal(lateCheckout.apiKey, undefined);
 
+        // 2. Partial refund deducts proportionally and keeps key active
+        const mintedPartial = store.processBillingEvent({
+          eventId: 'evt_partial_co',
+          eventType: 'checkout.completed',
+          customerEmail: 'partial@example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_partial',
+          orderAmountCents: 1900,
+        });
+        const partialKey = mintedPartial.apiKey!;
+        const partialRefund = store.processBillingEvent({
+          eventId: 'evt_partial_ref',
+          eventType: 'refund.created',
+          orderId: 'ord_partial',
+          orderAmountCents: 1900,
+          refundAmountCents: 950, // 50%
+        });
+        assert.equal(partialRefund.action, 'partially_refunded');
+        assert.equal(partialRefund.creditsRemaining, 2500);
+        const afterPartial = store.inspectApiKey(partialKey);
+        assert.equal(afterPartial.ok, true);
+        if (afterPartial.ok) assert.equal(afterPartial.creditsRemaining, 2500);
+
+        // 3. dispute.created revokes key immediately
+        const dispute = store.processBillingEvent({
+          eventId: 'evt_dispute_1',
+          eventType: 'dispute.created',
+          orderId: 'ord_partial',
+        });
+        assert.equal(dispute.action, 'revoked');
+        assert.equal(store.inspectApiKey(partialKey).ok, false);
+
+        // 4. pendingDeliveries counts pending, failed, and dry_run
+        store.updateDeliveryStatus('evt_partial_co', { status: 'failed', provider: 'resend', lastError: 'HTTP 500' });
         const stats = store.getStats();
-        assert.equal(stats.activeKeys, 1);
-        assert.equal(stats.totalCreditsGranted, 50000);
+        assert.equal(stats.pendingDeliveries, 1);
+
+        // 5. Operator reissue rotates key hash for active orders
+        const mintedReissue = store.processBillingEvent({
+          eventId: 'evt_reissue_co',
+          eventType: 'checkout.completed',
+          customerEmail: 'reissue@example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_reissue',
+          orderAmountCents: 1900,
+        });
+        const oldKey = mintedReissue.apiKey!;
+        const reissued = store.reissueKeyByOrderId('ord_reissue');
+        assert.equal(reissued.ok, true);
+        if (reissued.ok) {
+          assert.notEqual(reissued.apiKey, oldKey);
+          assert.equal(store.inspectApiKey(oldKey).ok, false);
+          assert.equal(store.inspectApiKey(reissued.apiKey).ok, true);
+        }
       } finally {
         store.close();
       }
@@ -286,6 +421,7 @@ describe('Creem adapter', () => {
     assert.equal(parsedB.eventType, 'refund.created');
     assert.equal(parsedB.orderId, 'ord_1');
     assert.equal(parsedB.amountCents, 1900);
+    assert.equal(parsedB.refundAmountCents, 1900);
   });
 
   it('creates checkout session against test API when key starts with creem_test_', async () => {

@@ -459,9 +459,9 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
 }
 
 /**
- * Remessa Conforme (RTS) calculation up to USD 3,000 customs value.
- * - <= USD 50: II = 20% of customs value
- * - > USD 50 and <= USD 3,000: II = max(0, 60% * customs value - USD 20)
+ * Remessa Conforme (RTS) calculation up to USD 3,000 customs value (Lei 15.502/2026, eff. 2026-05-12).
+ * - <= USD 50: II = 0% of customs value
+ * - > USD 50 and <= USD 3,000: II = max(0, 60% * customs value - USD 30)
  * - ICMS "por dentro": base = (customsValue + II) / (1 - icmsRate), icms = base * icmsRate
  * - > USD 3,000: ineligible, recommends formal_import
  */
@@ -497,11 +497,11 @@ export function calculateRemessaConforme(params: {
   }
 
   const isLowValue = customsValueUsd <= REMESSA_CONFORME_LOW_VALUE_THRESHOLD_USD;
-  const iiRatePct = isLowValue ? 20 : 60;
-  const iiDeductionUsd = isLowValue ? 0 : 20;
+  const iiRatePct = isLowValue ? 0 : 60;
+  const iiDeductionUsd = isLowValue ? 0 : 30;
   const iiUsd = isLowValue
-    ? customsValueUsd * 0.2
-    : Math.max(0, customsValueUsd * 0.6 - 20);
+    ? 0
+    : Math.max(0, customsValueUsd * 0.6 - 30);
 
   const icmsBaseUsd = (customsValueUsd + iiUsd) / (1 - icmsRate);
   const icmsUsd = icmsBaseUsd * icmsRate;

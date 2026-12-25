@@ -203,10 +203,15 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
     readString(obj['subscription_id']) ??
     (eventType.startsWith('subscription.') ? readString(obj['id']) : null);
 
-  const amountCents =
+  const orderAmountCents =
     readInteger(orderObj?.['amount']) ??
-    readInteger(obj['amount']) ??
-    readInteger(obj['refund_amount']);
+    (eventType === 'refund.created' ? null : readInteger(obj['amount']));
+
+  const refundAmountCents =
+    readInteger(obj['refund_amount']) ??
+    (eventType === 'refund.created' ? readInteger(obj['amount']) : null);
+
+  const amountCents = orderAmountCents ?? refundAmountCents;
 
   const currencyRaw =
     readString(orderObj?.['currency']) ??
@@ -222,6 +227,8 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
     orderId,
     subscriptionId,
     amountCents,
+    orderAmountCents,
+    refundAmountCents,
     currency,
   };
 }

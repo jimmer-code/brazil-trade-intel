@@ -11,7 +11,7 @@
    ```bash
    apify push
    ```
-   仓库已内置 `.actor/actor.json`、`.actor/input_schema.json`、`.actor/pay_per_event.json` 与 `Dockerfile`（Apify Cloud 构建时自动安装 `apify` SDK，本仓库保持零第三方运行时依赖）。
+   仓库已内置 `.actor/actor.json`、`.actor/input_schema.json`、`.actor/pay_per_event.json` 与 `Dockerfile`（Apify Cloud 构建时自动安装 `apify` SDK，本仓库保持零第三方运行时依赖；Standby 模式优先读取 `ACTOR_WEB_SERVER_PORT`）。
 3. 进入 Apify Console → **Insights > Payouts**：
    - 完成个人实名 KYC。
    - **收款方式二选一**（注意最低提现门槛）：
@@ -26,29 +26,28 @@
 
 ---
 
-## 第 2 步：Creem.io 个人注册与沙箱验证（约 4 分钟）
+## 第 2 步：部署代码、创建静态系统用户与 HTTPS 入口（需 Jimmy 明确批准后执行）
 
-1. 注册 Creem.io 个人账号（大陆身份证实名 KYC + 绑定个人支付宝收款）。
-2. 创建 3 个商品（价格与代码 `src/billing/plans.ts` 严格一致）：
-   - `starter_credits`：**$19** 一次性（5,000 credits）→ 记录 `CREEM_PRODUCT_STARTER`
-   - `pro_monthly`：**$49/月** 订阅（25,000 credits/mo）→ 记录 `CREEM_PRODUCT_PRO`
-   - `scale_monthly`：**$149/月** 订阅（100,000 credits/mo）→ 记录 `CREEM_PRODUCT_SCALE`
-3. 先配置 **Test 模式**：`CREEM_ENV=test`、`CREEM_API_KEY=creem_test_...` 与 Webhook Secret（回调地址 `https://<域名>/webhooks/creem`）。
-4. 跑一笔真实沙箱支付回调，确认 HMAC 验签、幂等重放、API Key 派发与退款吊销均正常后，再切换到 `CREEM_ENV=live`、`CREEM_API_KEY=creem_live_...`。
+**必须先完成服务部署与 HTTPS 回调地址就绪，再去配置 Creem Webhook URL。**
 
----
-
-## 第 3 步：写入密钥并部署（约 2 分钟，需 Jimmy 明确批准后执行）
-
-1. 参考 `.env.example` 创建服务器密钥文件并锁定权限：
+1. 同步代码到 `/opt/brazil-trade-intel` 并创建专用静态系统用户与数据目录（权限 `0750`，确保主服务停止时监控单元仍可读取账本）：
    ```bash
-   sudo mkdir -p /etc/brazil-trade-intel
+   sudo useradd --system --home-dir /var/lib/brazil-trade-intel --shell /usr/sbin/nologin brazil-trade-intel
+   sudo mkdir -p /opt/brazil-trade-intel /var/lib/brazil-trade-intel /etc/brazil-trade-intel
+   sudo rsync -av --exclude node_modules --exclude .git ./ /opt/brazil-trade-intel/
+   sudo chown -R root:brazil-trade-intel /opt/brazil-trade-intel
+   sudo chown -R brazil-trade-intel:brazil-trade-intel /var/lib/brazil-trade-intel
+   sudo chmod 0750 /var/lib/brazil-trade-intel
+   ```
+2. 写入环境密钥文件并锁定权限：
+   ```bash
    sudo cp .env.example /etc/brazil-trade-intel/env
-   sudo chmod 600 /etc/brazil-trade-intel/env
+   sudo chown root:brazil-trade-intel /etc/brazil-trade-intel/env
+   sudo chmod 640 /etc/brazil-trade-intel/env
    sudo nano /etc/brazil-trade-intel/env
    ```
-   至少填入：`CREEM_API_KEY`、`CREEM_WEBHOOK_SECRET`、`CREEM_PRODUCT_*`、`RESEND_API_KEY`（或 `DELIVERY_WEBHOOK_URL`）、`NTFY_TOPIC`、`PUBLIC_BASE_URL`。
-2. 复制部署模板（仅在 Jimmy 批准后执行）：
+   至少填入：`PUBLIC_BASE_URL`、`RESEND_API_KEY`（或 `DELIVERY_WEBHOOK_URL` — 生产环境未配置时 `/webhooks/creem` 对新铸 Key 事件会 fail-closed 返回 `503`）、`ADMIN_TOKEN`（保护 `GET /v1/admin/stats`）、`NTFY_TOPIC`。Creem 变量先填沙箱占位，下一步替换。
+3. 安装 systemd 与 Caddy HTTPS 反代：
    ```bash
    sudo cp deploy/brazil-trade-intel.service /etc/systemd/system/
    sudo cp deploy/brazil-trade-intel-monitor.service /etc/systemd/system/
@@ -58,7 +57,25 @@
    sudo systemctl enable --now brazil-trade-intel.service brazil-trade-intel-monitor.timer
    sudo systemctl reload caddy
    ```
-   服务仅监听 `127.0.0.1:4370`，由 Caddy 反代对外提供 HTTPS。
+   验证公网 HTTPS 入口：`curl -fsS https://<域名>/v1/healthz` 应返回 `{"status":"ok","version":"0.1.0","dbOk":true,"uptimeSec":...}`。
+
+---
+
+## 第 3 步：Creem.io 个人注册、沙箱验证与切 Live（约 4 分钟）
+
+1. 注册 Creem.io 个人账号（大陆身份证实名 KYC + 绑定个人支付宝收款）。
+2. 创建 3 个商品（价格与代码 `src/billing/plans.ts` 严格一致）：
+   - `starter_credits`：**$19** 一次性（5,000 credits）→ 记录 `CREEM_PRODUCT_STARTER`
+   - `pro_monthly`：**$49/月** 订阅（25,000 credits/mo）→ 记录 `CREEM_PRODUCT_PRO`
+   - `scale_monthly`：**$149/月** 订阅（100,000 credits/mo）→ 记录 `CREEM_PRODUCT_SCALE`
+3. 先配置 **Test 沙箱模式**：
+   - `CREEM_ENV=test`、`CREEM_API_KEY=creem_test_...`、`CREEM_WEBHOOK_SECRET=whsec_...`
+   - Webhook 回调地址填：`https://<域名>/webhooks/creem`
+   - 重启服务：`sudo systemctl restart brazil-trade-intel.service`
+4. 跑一笔真实沙箱支付（`starter_credits` 与 `pro_monthly` 各一笔），确认 HMAC 验签、幂等重放、订阅仅 `subscription.paid` 发放 25,000 credits、API Key 邮件/Webhook 派发、部分/全额退款与 `dispute.created` 吊销均正常。
+5. 沙箱全绿后，再切换到 `CREEM_ENV=live`、`CREEM_API_KEY=creem_live_...` 与 live 商品 ID / Webhook Secret，并重启服务。
+
+> **人工补发 Key 工具**：若客户丢失 API Key 或邮件投递长期失败，使用 `node scripts/reissue-key.ts --db /var/lib/brazil-trade-intel/billing.sqlite --order-id <ord_id>` 原子轮换哈希并一次性输出新 Key。
 
 ---
 
@@ -73,25 +90,26 @@
 
 ---
 
-## 第 5 步：零人工运行 5 项核心监控指标与盈亏测算
+## 第 5 步：零人工运行 5 项核心监控指标与盈亏公式估算
 
 ### 5 项核心监控指标（`scripts/monitor.ts` 每 5 分钟自动巡检）
-1. `/v1/healthz` 可用性：HTTP 200 且 `ok: true`、`dbOk: true`。
+1. `/v1/healthz` 可用性：HTTP 200 且 `status: "ok"`、`dbOk: true`（不含任何商业指标或 PII）。
 2. `/v1/demo/landed-cost` 税率校验：PA Remessa Conforme `icmsRatePct === 19` 且 Shopee R$80 断层告警正常。
 3. API 延迟阈值：核心接口 P95 / 单次探测 `< 3000ms`。
 4. SQLite 账本文件状态：`billing.sqlite` 可读且非空（无损坏/丢库）。
 5. 外部数据源健康度（可选 `--check-fx`）：BCB PTAX 汇率可拉取且非静态 fallback。
 
-> 告警通过 `ntfy` 推送，内容仅包含检查名、状态码和耗时，**绝不含邮箱、API Key 或任何 PII**。
+> 告警通过 `ntfy` 推送，内容仅包含检查名、状态码和耗时，**绝不含邮箱、API Key 或任何 PII**。业务汇总统计仅通过 `GET /v1/admin/stats`（需 `Authorization: Bearer <ADMIN_TOKEN>`）查看。
 
-### 单次与月度盈亏测算（零代理、零 LLM 成本结构）
+### 单次与月度盈亏测算（公式估算，待首次真实 Apify Cloud 运行校准）
 
-| 渠道/套餐 | 标价 | 单次/月度直接成本估算 | 平台/支付抽成参考 | 估算毛利率 |
+| 渠道/套餐 | 标价 | 估算直接计算成本 | 平台/支付抽成参考 | 公式估算毛利率（待实测） |
 | --- | ---: | ---: | ---: | ---: |
-| Apify Core (`landed-cost-calculation`) | `$0.004`/次 | `< $0.0001`（纯本地算力 + 免费官方 API） | Apify 20% 平台分成 | **~75%+**（扣算力后） |
-| Apify Full (核心+CEP+Comex+ANVISA) | `$0.009`/次 | `< $0.0003` | Apify 20% 平台分成 | **~75%+** |
-| Creem Starter (5,000 credits) | `$19` 一次性 | `< $0.30`（复用现有 VPS，边际近零） | ~3.9% + $0.40 | **~92%+** |
-| Creem Pro (25,000 credits/月) | `$49`/月 | `< $0.50` | ~3.9% + $0.40 | **~94%+** |
-| Creem Scale (100,000 credits/月) | `$149`/月 | `< $1.00` | ~3.9% + $0.40 | **~95%+** |
+| Apify Standby / Warm（`landed-cost-calculation`） | `$0.004`/次 | `~$0.04–$0.06 / 1k events`（约 `$0.00004–$0.00006`/次） | Apify 20% 平台分成 | **~78%–79%**（公式估算） |
+| Apify Cold 单条 Batch（512MB, `$0.20/CU`） | `$0.004`/次 | `~$0.18–$0.28 / 1k events`（约 `$0.00018–$0.00028`/次） | Apify 20% 平台分成 | **~73%–75%**（公式估算） |
+| Apify Full（核心+CEP+Comex+ANVISA） | `$0.009`/次 | 视冷/热容器与并发情况，估算 `$0.0001–$0.0005`/次 | Apify 20% 平台分成 | **~74%–79%**（公式估算） |
+| Creem Starter (5,000 credits) | `$19` 一次性 | `< $0.30`（复用现有 VPS，边际近零） | ~3.9% + $0.40 | **~92%+**（公式估算） |
+| Creem Pro (25,000 credits/月) | `$49`/月 | `< $0.50` | ~3.9% + $0.40 | **~94%+**（公式估算） |
+| Creem Scale (100,000 credits/月) | `$149`/月 | `< $1.00` | ~3.9% + $0.40 | **~95%+**（公式估算） |
 
-> 盈亏平衡线极低：按复用已有服务器/轻型 VPS（$5–$10/月）计算，**每月 1 位 `$19` 客户或约 3,500 次 Apify 核心调用即可打平基础设施成本**。
+> 注：以上 Apify 算力成本与毛利率均为按 `$0.20/CU`、512MB 内存假设的**公式估算值**，正式放量前需以首次真实 Apify Cloud 运行账单为准。

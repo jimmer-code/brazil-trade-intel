@@ -4,8 +4,8 @@ After=network-online.target brazil-trade-intel.service
 
 [Service]
 Type=oneshot
-DynamicUser=yes
-SupplementaryGroups=brazil-trade-intel
+User=brazil-trade-intel
+Group=brazil-trade-intel
 WorkingDirectory=/opt/brazil-trade-intel
 EnvironmentFile=-/etc/brazil-trade-intel/env
 ExecStart=/usr/bin/env node scripts/monitor.ts --base-url http://127.0.0.1:4370 --db-path /var/lib/brazil-trade-intel/billing.sqlite --latency-threshold-ms 3000

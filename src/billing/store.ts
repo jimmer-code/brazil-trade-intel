@@ -26,6 +26,8 @@ export interface BillingEventInput {
   orderId?: string | null;
   subscriptionId?: string | null;
   amountCents?: number | null;
+  orderAmountCents?: number | null;
+  refundAmountCents?: number | null;
   currency?: string | null;
 }
 
@@ -34,12 +36,21 @@ export interface ProcessBillingEventResult {
   idempotent: boolean;
   eventId: string;
   eventType: string;
-  action: 'minted' | 'topped_up' | 'revoked' | 'ignored' | 'duplicate';
+  action:
+    | 'minted'
+    | 'topped_up'
+    | 'revoked'
+    | 'partially_refunded'
+    | 'ignored'
+    | 'ignored_subscription_checkout'
+    | 'synced'
+    | 'redelivery_rotated'
+    | 'duplicate';
   planCode: PlanCode | null;
   keyPrefix: string | null;
   creditsRemaining: number | null;
   creditsGranted: number | null;
-  /** Returned ONLY once on key creation for immediate out-of-band delivery. Never stored in SQLite. */
+  /** Returned ONLY once on key creation or failed-delivery rotation. Never stored in SQLite. */
   apiKey?: string;
   customerEmail?: string | null;
 }
@@ -54,6 +65,17 @@ export type InspectApiKeyResult =
   | { ok: true; status: 'active'; creditsRemaining: number; keyPrefix: string; planCode: PlanCode }
   | { ok: false; reason: 'invalid_key' }
   | { ok: false; reason: 'revoked'; keyPrefix: string };
+
+export type ReissueKeyResult =
+  | {
+      ok: true;
+      apiKey: string;
+      keyPrefix: string;
+      previousKeyPrefix: string;
+      planCode: PlanCode;
+      creditsRemaining: number;
+    }
+  | { ok: false; reason: 'not_found' | 'revoked' };
 
 export interface BillingStats {
   activeKeys: number;
@@ -78,6 +100,14 @@ interface ExistingWebhookRow {
   creem_order_id: string | null;
   creem_subscription_id: string | null;
   outcome: string;
+  key_prefix: string | null;
+}
+
+interface OutboxRow {
+  event_id: string;
+  api_key_id: number | null;
+  key_prefix: string | null;
+  status: DeliveryStatus;
 }
 
 interface ApiKeyRow {
@@ -88,6 +118,7 @@ interface ApiKeyRow {
   plan_code: string;
   credits_remaining: number;
   credits_granted: number;
+  amount_cents: number | null;
   status: ApiKeyStatus;
   creem_order_id: string | null;
   creem_subscription_id: string | null;
@@ -137,6 +168,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
   plan_code TEXT NOT NULL,
   credits_remaining INTEGER NOT NULL CHECK (credits_remaining >= 0),
   credits_granted INTEGER NOT NULL CHECK (credits_granted >= 0),
+  amount_cents INTEGER,
   status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
   creem_order_id TEXT,
   creem_subscription_id TEXT,
@@ -147,6 +179,13 @@ CREATE TABLE IF NOT EXISTS api_keys (
 
 CREATE INDEX IF NOT EXISTS idx_api_keys_order_id ON api_keys(creem_order_id) WHERE creem_order_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_api_keys_subscription_id ON api_keys(creem_subscription_id) WHERE creem_subscription_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS revoked_orders (
+  ref_key TEXT PRIMARY KEY,
+  reason TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS credit_ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -175,6 +214,7 @@ CREATE TABLE IF NOT EXISTS delivery_outbox (
 `;
 
 export interface BillingStore {
+  wouldMintOrRedeliver(event: BillingEventInput): boolean;
   processBillingEvent(event: BillingEventInput): ProcessBillingEventResult;
   updateDeliveryStatus(
     eventId: string,
@@ -182,6 +222,8 @@ export interface BillingStore {
   ): void;
   inspectApiKey(rawKey: string | undefined | null): InspectApiKeyResult;
   consumeCredits(rawKey: string | undefined | null, amount: number, refId?: string): ConsumeCreditsResult;
+  reissueKeyByOrderId(orderId: string): ReissueKeyResult;
+  ping(): boolean;
   getStats(): BillingStats;
   close(): void;
 }
@@ -201,6 +243,12 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
   db.exec('PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA_SQL);
 
+  // Safe migration guard for older databases created before amount_cents existed on api_keys.
+  const cols = db.prepare('PRAGMA table_info(api_keys)').all() as Array<{ name: string }>;
+  if (!cols.some(c => c.name === 'amount_cents')) {
+    db.exec('ALTER TABLE api_keys ADD COLUMN amount_cents INTEGER;');
+  }
+
   const selectEventStmt = db.prepare(
     'SELECT event_id, event_type, plan_code, creem_order_id, creem_subscription_id, outcome, key_prefix FROM webhook_events WHERE event_id = ?',
   );
@@ -210,19 +258,42 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       amount_cents, currency, outcome, key_prefix, received_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
+  const updateEventKeyPrefixStmt = db.prepare(
+    'UPDATE webhook_events SET key_prefix = ? WHERE event_id = ?',
+  );
   const insertKeyStmt = db.prepare(`
     INSERT INTO api_keys (
       key_hash, key_prefix, customer_email, plan_code, credits_remaining,
-      credits_granted, status, creem_order_id, creem_subscription_id, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+      credits_granted, amount_cents, status, creem_order_id, creem_subscription_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+  `);
+  const insertRevokedKeyStmt = db.prepare(`
+    INSERT INTO api_keys (
+      key_hash, key_prefix, customer_email, plan_code, credits_remaining,
+      credits_granted, amount_cents, status, creem_order_id, creem_subscription_id, created_at, updated_at, revoked_at
+    ) VALUES (?, ?, ?, ?, 0, 0, ?, 'revoked', ?, ?, ?, ?, ?)
   `);
   const selectKeyByHashStmt = db.prepare('SELECT * FROM api_keys WHERE key_hash = ?');
+  const selectKeyByIdStmt = db.prepare('SELECT * FROM api_keys WHERE id = ?');
   const selectActiveKeyBySubStmt = db.prepare(
     "SELECT * FROM api_keys WHERE creem_subscription_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
   );
+  const selectLatestKeyByOrderStmt = db.prepare(
+    'SELECT * FROM api_keys WHERE creem_order_id = ? ORDER BY id DESC LIMIT 1',
+  );
   const topUpKeyStmt = db.prepare(`
     UPDATE api_keys
-    SET credits_remaining = ?, credits_granted = ?, plan_code = ?, updated_at = ?
+    SET credits_remaining = ?, credits_granted = ?, plan_code = ?, amount_cents = COALESCE(?, amount_cents), updated_at = ?
+    WHERE id = ?
+  `);
+  const linkOrderOnKeyStmt = db.prepare(`
+    UPDATE api_keys
+    SET creem_order_id = COALESCE(creem_order_id, ?), amount_cents = COALESCE(amount_cents, ?), updated_at = ?
+    WHERE id = ?
+  `);
+  const rotateKeyStmt = db.prepare(`
+    UPDATE api_keys
+    SET key_hash = ?, key_prefix = ?, updated_at = ?
     WHERE id = ?
   `);
   const decrementKeyStmt = db.prepare(`
@@ -235,13 +306,26 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     SET status = 'revoked', credits_remaining = 0, updated_at = ?, revoked_at = ?
     WHERE id = ?
   `);
+  const insertTombstoneStmt = db.prepare(`
+    INSERT OR IGNORE INTO revoked_orders (ref_key, reason, event_id, created_at)
+    VALUES (?, ?, ?, ?)
+  `);
+  const selectTombstoneStmt = db.prepare('SELECT ref_key, reason FROM revoked_orders WHERE ref_key = ?');
   const insertLedgerStmt = db.prepare(`
     INSERT INTO credit_ledger (api_key_id, delta, balance_after, reason, ref_id, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
+  const selectOutboxStmt = db.prepare(
+    'SELECT event_id, api_key_id, key_prefix, status FROM delivery_outbox WHERE event_id = ?',
+  );
   const insertOutboxStmt = db.prepare(`
     INSERT INTO delivery_outbox (event_id, api_key_id, key_prefix, status, provider, attempts, last_error, created_at)
     VALUES (?, ?, ?, 'pending', NULL, 0, NULL, ?)
+  `);
+  const resetOutboxForRetryStmt = db.prepare(`
+    UPDATE delivery_outbox
+    SET key_prefix = ?, status = 'pending'
+    WHERE event_id = ?
   `);
   const updateOutboxStmt = db.prepare(`
     UPDATE delivery_outbox
@@ -265,6 +349,41 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     }
   }
 
+  function findLinkedSubIdsForOrder(orderId: string): string[] {
+    const rows = db
+      .prepare('SELECT DISTINCT creem_subscription_id FROM webhook_events WHERE creem_order_id = ? AND creem_subscription_id IS NOT NULL')
+      .all(orderId) as Array<{ creem_subscription_id: string }>;
+    return rows.map(r => r.creem_subscription_id);
+  }
+
+  function findLinkedOrderIdsForSub(subId: string): Array<{ orderId: string; amountCents: number | null }> {
+    const rows = db
+      .prepare('SELECT creem_order_id, amount_cents FROM webhook_events WHERE creem_subscription_id = ? AND creem_order_id IS NOT NULL ORDER BY received_at DESC')
+      .all(subId) as Array<{ creem_order_id: string; amount_cents: number | null }>;
+    return rows.map(r => ({ orderId: r.creem_order_id, amountCents: r.amount_cents }));
+  }
+
+  function hasTombstone(orderId: string | null, subId: string | null): boolean {
+    if (orderId && selectTombstoneStmt.get(`order:${orderId}`)) return true;
+    if (subId && selectTombstoneStmt.get(`sub:${subId}`)) return true;
+    if (subId) {
+      for (const linked of findLinkedOrderIdsForSub(subId)) {
+        if (selectTombstoneStmt.get(`order:${linked.orderId}`)) return true;
+      }
+    }
+    if (orderId) {
+      for (const linkedSub of findLinkedSubIdsForOrder(orderId)) {
+        if (selectTombstoneStmt.get(`sub:${linkedSub}`)) return true;
+      }
+    }
+    return false;
+  }
+
+  function writeTombstones(orderId: string | null, subId: string | null, reason: string, eventId: string, ts: string): void {
+    if (orderId) insertTombstoneStmt.run(`order:${orderId}`, reason, eventId, ts);
+    if (subId) insertTombstoneStmt.run(`sub:${subId}`, reason, eventId, ts);
+  }
+
   function requirePlan(event: BillingEventInput): PlanDefinition {
     const plan = resolvePlan(
       { planCode: event.planCode ?? null, productId: event.productId ?? null },
@@ -285,6 +404,61 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       throw new BillingError('missing_customer_email', `Customer email is required for ${event.eventType}`);
     }
 
+    const orderId = event.orderId?.trim() || null;
+    const subId = event.subscriptionId?.trim() || null;
+    let resolvedOrderId = orderId;
+    let resolvedAmountCents = event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
+
+    if (!resolvedOrderId && subId) {
+      const linked = findLinkedOrderIdsForSub(subId);
+      if (linked[0]) {
+        resolvedOrderId = linked[0].orderId;
+        if ((event.orderAmountCents ?? event.amountCents) === null && linked[0].amountCents !== null) {
+          resolvedAmountCents = linked[0].amountCents;
+        }
+      }
+    }
+
+    // If an out-of-order refund or dispute arrived before checkout/paid, record immediately as revoked with 0 credits.
+    if (hasTombstone(resolvedOrderId, subId)) {
+      const minted = mintApiKey();
+      insertRevokedKeyStmt.run(
+        minted.keyHash,
+        minted.keyPrefix,
+        email,
+        plan.code,
+        resolvedAmountCents,
+        resolvedOrderId,
+        subId,
+        ts,
+        ts,
+        ts,
+      );
+      insertEventStmt.run(
+        event.eventId,
+        event.eventType,
+        plan.code,
+        resolvedOrderId,
+        subId,
+        resolvedAmountCents,
+        event.currency ?? null,
+        'revoked',
+        minted.keyPrefix,
+        ts,
+      );
+      return {
+        ok: true,
+        idempotent: false,
+        eventId: event.eventId,
+        eventType: event.eventType,
+        action: 'revoked',
+        planCode: plan.code,
+        keyPrefix: minted.keyPrefix,
+        creditsRemaining: 0,
+        creditsGranted: 0,
+      };
+    }
+
     const minted = mintApiKey();
     const keyResult = insertKeyStmt.run(
       minted.keyHash,
@@ -293,8 +467,9 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       plan.code,
       plan.credits,
       plan.credits,
-      event.orderId ?? null,
-      event.subscriptionId ?? null,
+      resolvedAmountCents,
+      resolvedOrderId,
+      subId,
       ts,
       ts,
     );
@@ -304,9 +479,9 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       event.eventId,
       event.eventType,
       plan.code,
-      event.orderId ?? null,
-      event.subscriptionId ?? null,
-      event.amountCents ?? null,
+      resolvedOrderId,
+      subId,
+      resolvedAmountCents,
       event.currency ?? null,
       'minted',
       minted.keyPrefix,
@@ -331,23 +506,74 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     };
   }
 
-  function findKeysToRevoke(orderId: string | null, subscriptionId: string | null): ApiKeyRow[] {
-    if (orderId && subscriptionId) {
-      return db
-        .prepare('SELECT * FROM api_keys WHERE creem_order_id = ? OR creem_subscription_id = ?')
-        .all(orderId, subscriptionId) as unknown as ApiKeyRow[];
-    }
+  function findKeysByRefs(orderId: string | null, subscriptionId: string | null): ApiKeyRow[] {
+    const subIds = new Set<string>();
+    const orderIds = new Set<string>();
     if (orderId) {
-      return db
-        .prepare('SELECT * FROM api_keys WHERE creem_order_id = ?')
-        .all(orderId) as unknown as ApiKeyRow[];
+      orderIds.add(orderId);
+      for (const linkedSub of findLinkedSubIdsForOrder(orderId)) subIds.add(linkedSub);
     }
     if (subscriptionId) {
-      return db
-        .prepare('SELECT * FROM api_keys WHERE creem_subscription_id = ?')
-        .all(subscriptionId) as unknown as ApiKeyRow[];
+      subIds.add(subscriptionId);
+      for (const linkedOrder of findLinkedOrderIdsForSub(subscriptionId)) orderIds.add(linkedOrder.orderId);
     }
-    return [];
+
+    const seenIds = new Set<number>();
+    const results: ApiKeyRow[] = [];
+
+    for (const oid of orderIds) {
+      const rows = db.prepare('SELECT * FROM api_keys WHERE creem_order_id = ?').all(oid) as unknown as ApiKeyRow[];
+      for (const r of rows) {
+        if (!seenIds.has(r.id)) {
+          seenIds.add(r.id);
+          results.push(r);
+        }
+      }
+    }
+    for (const sid of subIds) {
+      const rows = db.prepare('SELECT * FROM api_keys WHERE creem_subscription_id = ?').all(sid) as unknown as ApiKeyRow[];
+      for (const r of rows) {
+        if (!seenIds.has(r.id)) {
+          seenIds.add(r.id);
+          results.push(r);
+        }
+      }
+    }
+
+    return results;
+  }
+
+  function wouldMintOrRedeliver(event: BillingEventInput): boolean {
+    const eventId = event.eventId?.trim();
+    const eventType = event.eventType?.trim();
+    if (!eventId || !eventType) return false;
+
+    const existing = selectEventStmt.get(eventId) as ExistingWebhookRow | undefined;
+    if (existing) {
+      const outbox = selectOutboxStmt.get(eventId) as OutboxRow | undefined;
+      if (outbox && outbox.status === 'failed' && outbox.api_key_id !== null) {
+        const keyRow = selectKeyByIdStmt.get(outbox.api_key_id) as ApiKeyRow | undefined;
+        return Boolean(keyRow && keyRow.status === 'active');
+      }
+      return false;
+    }
+
+    if (eventType === 'checkout.completed') {
+      const plan = resolvePlan({ planCode: event.planCode ?? null, productId: event.productId ?? null }, env);
+      if (!plan || plan.billing !== 'one_time') return false;
+      return !hasTombstone(event.orderId?.trim() || null, event.subscriptionId?.trim() || null);
+    }
+
+    if (eventType === 'subscription.paid') {
+      const plan = resolvePlan({ planCode: event.planCode ?? null, productId: event.productId ?? null }, env);
+      if (!plan) return false;
+      const subId = event.subscriptionId?.trim() || null;
+      const existingKey = subId ? (selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined) : undefined;
+      if (existingKey) return false;
+      return !hasTombstone(event.orderId?.trim() || null, subId);
+    }
+
+    return false;
   }
 
   function processBillingEvent(event: BillingEventInput): ProcessBillingEventResult {
@@ -361,8 +587,34 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     }
 
     return runInImmediateTx(() => {
-      const existing = selectEventStmt.get(eventId) as (ExistingWebhookRow & { key_prefix: string | null }) | undefined;
+      const ts = now().toISOString();
+      const existing = selectEventStmt.get(eventId) as ExistingWebhookRow | undefined;
       if (existing) {
+        const outbox = selectOutboxStmt.get(eventId) as OutboxRow | undefined;
+        if (outbox && outbox.status === 'failed' && outbox.api_key_id !== null) {
+          const keyRow = selectKeyByIdStmt.get(outbox.api_key_id) as ApiKeyRow | undefined;
+          if (keyRow && keyRow.status === 'active') {
+            const rotated = mintApiKey();
+            rotateKeyStmt.run(rotated.keyHash, rotated.keyPrefix, ts, keyRow.id);
+            updateEventKeyPrefixStmt.run(rotated.keyPrefix, eventId);
+            resetOutboxForRetryStmt.run(rotated.keyPrefix, eventId);
+            insertLedgerStmt.run(keyRow.id, 0, keyRow.credits_remaining, 'redelivery_key_rotation', eventId, ts);
+            return {
+              ok: true,
+              idempotent: false,
+              eventId,
+              eventType: existing.event_type,
+              action: 'redelivery_rotated',
+              planCode: keyRow.plan_code as PlanCode,
+              keyPrefix: rotated.keyPrefix,
+              creditsRemaining: Number(keyRow.credits_remaining),
+              creditsGranted: Number(keyRow.credits_granted),
+              apiKey: rotated.rawKey,
+              customerEmail: keyRow.customer_email,
+            };
+          }
+        }
+
         let creditsRemaining: number | null = null;
         if (existing.key_prefix) {
           const keyRow = db
@@ -383,15 +635,101 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         };
       }
 
-      const ts = now().toISOString();
-
       if (eventType === 'checkout.completed') {
         const plan = requirePlan(event);
-        return mintKeyForEvent(event, plan, ts);
+        if (plan.billing === 'one_time') {
+          return mintKeyForEvent(event, plan, ts);
+        }
+
+        // Subscription plans NEVER grant credits on checkout.completed; record linkage only.
+        const orderId = event.orderId?.trim() || null;
+        const subId = event.subscriptionId?.trim() || null;
+        const amountCents = event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
+        let creditsRemaining: number | null = null;
+        let linkedPrefix: string | null = null;
+
+        if (subId) {
+          const existingSubKey = selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined;
+          if (existingSubKey) {
+            linkedPrefix = existingSubKey.key_prefix;
+            creditsRemaining = Number(existingSubKey.credits_remaining);
+            if (orderId) {
+              linkOrderOnKeyStmt.run(orderId, amountCents, ts, existingSubKey.id);
+              // If an out-of-order refund/dispute hit this orderId before linkage arrived, revoke now.
+              if (hasTombstone(orderId, subId)) {
+                const delta = -existingSubKey.credits_remaining;
+                revokeKeyStmt.run(ts, ts, existingSubKey.id);
+                insertLedgerStmt.run(existingSubKey.id, delta, 0, 'tombstone_revoke', eventId, ts);
+                writeTombstones(orderId, subId, 'tombstone_revoke', eventId, ts);
+                creditsRemaining = 0;
+              }
+            }
+          }
+        }
+
+        insertEventStmt.run(
+          eventId,
+          eventType,
+          plan.code,
+          orderId,
+          subId,
+          amountCents,
+          event.currency ?? null,
+          'ignored_subscription_checkout',
+          linkedPrefix,
+          ts,
+        );
+
+        return {
+          ok: true,
+          idempotent: false,
+          eventId,
+          eventType,
+          action: 'ignored_subscription_checkout',
+          planCode: plan.code,
+          keyPrefix: linkedPrefix,
+          creditsRemaining,
+          creditsGranted: 0,
+        };
       }
 
-      if (eventType === 'subscription.active' || eventType === 'subscription.paid') {
+      if (eventType === 'subscription.active') {
+        const plan = resolvePlan({ planCode: event.planCode ?? null, productId: event.productId ?? null }, env);
+        const orderId = event.orderId?.trim() || null;
+        const subId = event.subscriptionId?.trim() || null;
+        const existingKey = subId
+          ? (selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined)
+          : undefined;
+
+        insertEventStmt.run(
+          eventId,
+          eventType,
+          plan?.code ?? (event.planCode ?? null),
+          orderId,
+          subId,
+          event.orderAmountCents ?? event.amountCents ?? null,
+          event.currency ?? null,
+          'synced',
+          existingKey?.key_prefix ?? null,
+          ts,
+        );
+
+        return {
+          ok: true,
+          idempotent: false,
+          eventId,
+          eventType,
+          action: 'synced',
+          planCode: plan?.code ?? null,
+          keyPrefix: existingKey?.key_prefix ?? null,
+          creditsRemaining: existingKey ? Number(existingKey.credits_remaining) : null,
+          creditsGranted: 0,
+        };
+      }
+
+      if (eventType === 'subscription.paid') {
         const plan = requirePlan(event);
+        const orderId = event.orderId?.trim() || null;
         const subId = event.subscriptionId?.trim() || null;
         const existingKey = subId
           ? (selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined)
@@ -400,14 +738,15 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         if (existingKey) {
           const newRemaining = existingKey.credits_remaining + plan.credits;
           const newGranted = existingKey.credits_granted + plan.credits;
-          topUpKeyStmt.run(newRemaining, newGranted, plan.code, ts, existingKey.id);
+          const amountCents = event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
+          topUpKeyStmt.run(newRemaining, newGranted, plan.code, amountCents, ts, existingKey.id);
           insertEventStmt.run(
             eventId,
             eventType,
             plan.code,
-            event.orderId ?? null,
+            orderId,
             subId,
-            event.amountCents ?? null,
+            amountCents,
             event.currency ?? null,
             'topped_up',
             existingKey.key_prefix,
@@ -431,10 +770,11 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         return mintKeyForEvent(event, plan, ts);
       }
 
-      if (eventType === 'subscription.canceled' || eventType === 'refund.created') {
+      if (eventType === 'dispute.created' || eventType === 'subscription.canceled') {
         const orderId = event.orderId?.trim() || null;
         const subId = event.subscriptionId?.trim() || null;
-        const targets = findKeysToRevoke(orderId, subId);
+        writeTombstones(orderId, subId, eventType, eventId, ts);
+        const targets = findKeysByRefs(orderId, subId);
 
         let revokedPrefix: string | null = null;
         let revokedPlan: PlanCode | null = null;
@@ -443,6 +783,8 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         for (const row of targets) {
           revokedPrefix = revokedPrefix ?? row.key_prefix;
           revokedPlan = revokedPlan ?? (row.plan_code as PlanCode);
+          if (row.creem_order_id) insertTombstoneStmt.run(`order:${row.creem_order_id}`, eventType, eventId, ts);
+          if (row.creem_subscription_id) insertTombstoneStmt.run(`sub:${row.creem_subscription_id}`, eventType, eventId, ts);
           if (row.status === 'active') {
             const delta = -row.credits_remaining;
             revokeKeyStmt.run(ts, ts, row.id);
@@ -473,6 +815,113 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
           planCode: revokedPlan,
           keyPrefix: revokedPrefix,
           creditsRemaining: revokedPrefix ? 0 : null,
+          creditsGranted: null,
+        };
+      }
+
+      if (eventType === 'refund.created') {
+        const orderId = event.orderId?.trim() || null;
+        const subId = event.subscriptionId?.trim() || null;
+        const targets = findKeysByRefs(orderId, subId);
+        const refundAmountCents = event.refundAmountCents ?? event.amountCents ?? null;
+
+        if (targets.length === 0) {
+          // Out-of-order refund arriving before checkout.completed / subscription.paid: persist tombstone.
+          writeTombstones(orderId, subId, 'refund.created', eventId, ts);
+          insertEventStmt.run(
+            eventId,
+            eventType,
+            null,
+            orderId,
+            subId,
+            refundAmountCents,
+            event.currency ?? null,
+            'revoked',
+            null,
+            ts,
+          );
+          return {
+            ok: true,
+            idempotent: false,
+            eventId,
+            eventType,
+            action: 'revoked',
+            planCode: null,
+            keyPrefix: null,
+            creditsRemaining: 0,
+            creditsGranted: null,
+          };
+        }
+
+        let action: ProcessBillingEventResult['action'] = 'ignored';
+        let affectedPrefix: string | null = null;
+        let affectedPlan: PlanCode | null = null;
+        let remainingAfter: number | null = null;
+
+        for (const row of targets) {
+          affectedPrefix = affectedPrefix ?? row.key_prefix;
+          affectedPlan = affectedPlan ?? (row.plan_code as PlanCode);
+          if (row.status !== 'active') {
+            remainingAfter = 0;
+            continue;
+          }
+
+          const orderAmountCents = event.orderAmountCents ?? row.amount_cents ?? null;
+          const isPartial =
+            refundAmountCents !== null &&
+            refundAmountCents > 0 &&
+            orderAmountCents !== null &&
+            orderAmountCents > 0 &&
+            refundAmountCents < orderAmountCents;
+
+          if (isPartial) {
+            const deduct = Math.ceil(row.credits_granted * (refundAmountCents / orderAmountCents));
+            const nextBalance = Math.max(0, row.credits_remaining - deduct);
+            const actualDelta = -(row.credits_remaining - nextBalance);
+            if (nextBalance > 0) {
+              decrementKeyStmt.run(nextBalance, ts, row.id);
+              insertLedgerStmt.run(row.id, actualDelta, nextBalance, 'refund.partial', eventId, ts);
+              action = 'partially_refunded';
+              remainingAfter = nextBalance;
+            } else {
+              revokeKeyStmt.run(ts, ts, row.id);
+              insertLedgerStmt.run(row.id, actualDelta, 0, 'refund.created', eventId, ts);
+              writeTombstones(row.creem_order_id ?? orderId, row.creem_subscription_id ?? subId, 'refund.created', eventId, ts);
+              action = 'revoked';
+              remainingAfter = 0;
+            }
+          } else {
+            const delta = -row.credits_remaining;
+            revokeKeyStmt.run(ts, ts, row.id);
+            insertLedgerStmt.run(row.id, delta, 0, 'refund.created', eventId, ts);
+            writeTombstones(row.creem_order_id ?? orderId, row.creem_subscription_id ?? subId, 'refund.created', eventId, ts);
+            action = 'revoked';
+            remainingAfter = 0;
+          }
+        }
+
+        insertEventStmt.run(
+          eventId,
+          eventType,
+          affectedPlan,
+          orderId,
+          subId,
+          refundAmountCents,
+          event.currency ?? null,
+          action,
+          affectedPrefix,
+          ts,
+        );
+
+        return {
+          ok: true,
+          idempotent: false,
+          eventId,
+          eventType,
+          action,
+          planCode: affectedPlan,
+          keyPrefix: affectedPrefix,
+          creditsRemaining: remainingAfter,
           creditsGranted: null,
         };
       }
@@ -578,13 +1027,58 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     });
   }
 
+  function reissueKeyByOrderId(orderId: string): ReissueKeyResult {
+    const trimmed = orderId.trim();
+    if (!trimmed) return { ok: false, reason: 'not_found' };
+
+    return runInImmediateTx(() => {
+      let row = selectLatestKeyByOrderStmt.get(trimmed) as ApiKeyRow | undefined;
+      if (!row) {
+        const linkedSubs = findLinkedSubIdsForOrder(trimmed);
+        for (const sid of linkedSubs) {
+          const candidate = db
+            .prepare('SELECT * FROM api_keys WHERE creem_subscription_id = ? ORDER BY id DESC LIMIT 1')
+            .get(sid) as ApiKeyRow | undefined;
+          if (candidate) {
+            row = candidate;
+            break;
+          }
+        }
+      }
+
+      if (!row) return { ok: false, reason: 'not_found' };
+      if (row.status !== 'active') return { ok: false, reason: 'revoked' };
+
+      const ts = now().toISOString();
+      const rotated = mintApiKey();
+      rotateKeyStmt.run(rotated.keyHash, rotated.keyPrefix, ts, row.id);
+      insertLedgerStmt.run(row.id, 0, row.credits_remaining, 'operator_reissue', `order:${trimmed}`, ts);
+
+      return {
+        ok: true,
+        apiKey: rotated.rawKey,
+        keyPrefix: rotated.keyPrefix,
+        previousKeyPrefix: row.key_prefix,
+        planCode: row.plan_code as PlanCode,
+        creditsRemaining: Number(row.credits_remaining),
+      };
+    });
+  }
+
+  function ping(): boolean {
+    const row = db.prepare('SELECT 1 AS ok').get() as { ok: number } | undefined;
+    return row?.ok === 1;
+  }
+
   function getStats(): BillingStats {
     const activeRow = db.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE status = 'active'").get() as { count: number };
     const revokedRow = db.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE status = 'revoked'").get() as { count: number };
     const eventRow = db.prepare('SELECT COUNT(*) AS count FROM webhook_events').get() as { count: number };
     const grantedRow = db.prepare('SELECT COALESCE(SUM(delta), 0) AS total FROM credit_ledger WHERE delta > 0').get() as { total: number };
     const consumedRow = db.prepare("SELECT COALESCE(SUM(-delta), 0) AS total FROM credit_ledger WHERE reason = 'api_usage'").get() as { total: number };
-    const pendingRow = db.prepare("SELECT COUNT(*) AS count FROM delivery_outbox WHERE status = 'pending'").get() as { count: number };
+    const pendingRow = db
+      .prepare("SELECT COUNT(*) AS count FROM delivery_outbox WHERE status IN ('pending', 'failed', 'dry_run')")
+      .get() as { count: number };
 
     let dbSizeBytes = 0;
     if (dbPath !== ':memory:') {
@@ -607,10 +1101,13 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
   }
 
   return {
+    wouldMintOrRedeliver,
     processBillingEvent,
     updateDeliveryStatus,
     inspectApiKey,
     consumeCredits,
+    reissueKeyByOrderId,
+    ping,
     getStats,
     close() {
       db.close();

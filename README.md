@@ -4,7 +4,7 @@ Zero-PII, zero-proxy, zero-dependency standalone Node 24 TypeScript engine for *
 
 ## Features
 
-- **2026 Tax Engine (`src/tax-engine.ts`)**: Remessa Conforme (RTS) vs. formal import cascading tax (`II`, `IPI`, `PIS/COFINS`, Siscomex, ICMS *por dentro*) across all **27 Brazilian UFs** (including PA 19% effective 2026-01-01).
+- **2026 Tax Engine (`src/tax-engine.ts`)**: Remessa Conforme (RTS, Lei 15.502/2026 eff. 2026-05-12: 0% II `<= $50`, `60% - $30` above `$50`) vs. formal import cascading tax (`II`, `IPI`, `PIS/COFINS`, Siscomex, ICMS *por dentro*) across all **27 Brazilian UFs** (including PA 19% effective 2026-01-01).
 - **4 Marketplace Fee Cliffs**: Shopee BR, Mercado Livre, TikTok Shop BR, and Amazon BR margin analysis, break-even pricing, and fee-tier jump alerts.
 - **Official Zero-PII Connectors (`src/connectors/`)**: BCB SGS PTAX + Frankfurter CNY/BRL cross-rate, BrasilAPI v2 / ViaCEP postal routing, MDIC Comex Stat NCM momentum, and ANVISA open CSV barrier scan.
 - **Standalone HTTP + MCP Server (`src/server.ts`)**: Landing page, `/llms.txt`, `/openapi.json`, `/v1/healthz`, rate-limited `/v1/demo/landed-cost`, authenticated `/v1/landed-cost`, Streamable JSON-RPC 2.0 `/mcp`, and idempotent Creem.io billing webhooks.

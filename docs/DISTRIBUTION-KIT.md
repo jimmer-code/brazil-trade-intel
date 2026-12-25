@@ -16,7 +16,7 @@ Everything needed to list, distribute, and drive zero-paid-ad discovery across A
 Calculate true landed cost, net margin, and regulatory risk for China-to-Brazil cross-border SKUs — deterministically and with **zero PII, zero proxies, and official public sources only**.
 
 ### What it computes
-- **2026 Remessa Conforme (RTS) vs. Formal Import**: exact federal Import Tax (`II`), `IPI`, `PIS/COFINS`, Siscomex allocation, and cascading **ICMS "por dentro"** across **all 27 Brazilian UFs** (including PA 19% effective 2026-01-01).
+- **Lei 15.502/2026 Remessa Conforme (RTS) vs. Formal Import**: 0% II up to USD 50, `max(0, 60% * CIF - $30)` above USD 50 up to USD 3,000, formal import cascading `II`, `IPI`, `PIS/COFINS`, Siscomex allocation, and **ICMS "por dentro"** across **all 27 Brazilian UFs** (including PA 19% effective 2026-01-01).
 - **4 Marketplace Fee Cliffs**: Shopee BR (R$80 fee jump), Mercado Livre, TikTok Shop BR, and Amazon BR net margins, break-even pricing, and cliff alerts.
 - **Official Live Connectors (Pay-Per-Event)**:
   - **BCB SGS PTAX** USD/BRL sell rate & Frankfurter CNY/BRL cross-rate.
@@ -65,8 +65,8 @@ Calculate true landed cost, net margin, and regulatory risk for China-to-Brazil 
   "request": { "fobUsd": 32, "freightUsd": 8, "destinationUf": "SP", "cep": "01310100" },
   "landedCost": {
     "recommendedRegime": "remessa_conforme",
-    "activeLandedCostUsd": 57.83,
-    "activeLandedCostBrl": 318.07
+    "activeLandedCostUsd": 48.19,
+    "activeLandedCostBrl": 265.06
   },
   "ppeBilling": {
     "events": [

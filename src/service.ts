@@ -86,8 +86,8 @@ export async function evaluateBrazilTrade(
 
   let destinationUf = request.destinationUf;
   if (request.cep) {
-    billableEvents++;
     if (routing) {
+      billableEvents++;
       sources.push({
         source: routing.provider === 'brasilapi' ? 'brasilapi_cep_v2' : 'viacep',
         status: 'ok',
@@ -114,7 +114,6 @@ export async function evaluateBrazilTrade(
   }
 
   if (request.usdBrlRate === undefined) {
-    billableEvents++;
     sources.push({
       source: fx.usdBrlSource === 'bcb_ptax_sell' ? 'bcb_sgs' : fx.usdBrlSource,
       status: fx.status,
@@ -144,7 +143,9 @@ export async function evaluateBrazilTrade(
   }
 
   if (comexTrend) {
-    billableEvents++;
+    if (comexTrend.status === 'ok') {
+      billableEvents++;
+    }
     sources.push({
       source: 'mdic_comex_stat',
       status: comexTrend.status === 'partial' ? 'degraded' : comexTrend.status === 'blocked' ? 'error' : comexTrend.status,
@@ -155,7 +156,9 @@ export async function evaluateBrazilTrade(
   }
 
   if (anvisaBarrier) {
-    billableEvents++;
+    if (anvisaBarrier.status === 'ok') {
+      billableEvents++;
+    }
     sources.push({
       source: 'anvisa_open_csv',
       status: anvisaBarrier.status === 'partial' ? 'degraded' : anvisaBarrier.status === 'blocked' ? 'error' : anvisaBarrier.status,

@@ -67,8 +67,10 @@ export function assertNoUrlInPostText(text: string): void {
 }
 
 export function renderDailySignalSvg(data: DailySignalData): string {
-  const maxUsd = Math.max(data.formalSpLandedUsd, data.paLandedUsd, data.spLandedUsd, data.sampleCustomsUsd) * 1.15;
-  const barWidth = (val: number) => Math.max(12, Math.round((val / maxUsd) * 620));
+  const maxUsd = Math.max(data.formalSpLandedUsd, data.paLandedUsd, data.spLandedUsd, data.sampleCustomsUsd) * 1.12;
+  const barX = 290;
+  const maxBarW = 570; // barX + maxBarW === 860, leaving >= 270px for right-side labels inside x=1130.
+  const barWidth = (val: number) => Math.max(12, Math.min(maxBarW, Math.round((val / maxUsd) * maxBarW)));
 
   const customsW = barWidth(data.sampleCustomsUsd);
   const spW = barWidth(data.spLandedUsd);
@@ -91,67 +93,62 @@ export function renderDailySignalSvg(data: DailySignalData): string {
   <rect width="1200" height="675" fill="url(#bg)"/>
   <rect x="0" y="0" width="1200" height="6" fill="url(#accentBar)"/>
 
-  <!-- Header -->
-  <text x="56" y="64" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700" letter-spacing="2">BRAZIL TRADE INTEL</text>
-  <text x="310" y="64" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">DAILY SIGNAL</text>
-  <text x="1144" y="64" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">${escapeXml(data.date)}</text>
+  <!-- Header (x=48..1152) -->
+  <text x="48" y="62" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700" letter-spacing="2">BRAZIL TRADE INTEL</text>
+  <text x="296" y="62" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">DAILY SIGNAL</text>
+  <text x="1152" y="62" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">${escapeXml(data.date)}</text>
 
-  <text x="56" y="114" fill="#f8fafc" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="700">2026 Cross-Border Landed Cost &amp; FX Snapshot</text>
-  <line x1="56" y1="138" x2="1144" y2="138" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="48" y="112" fill="#f8fafc" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="700">2026 Cross-Border Landed Cost &amp; FX Snapshot</text>
+  <line x1="48" y1="136" x2="1152" y2="136" stroke="#1e293b" stroke-width="1.5"/>
 
-  <!-- KPI Cards -->
+  <!-- 3 KPI Cards (3 * 348 + 2 * 30 = 1104, x=48..1152) -->
   <g font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
-    <rect x="56" y="160" width="256" height="114" rx="12" fill="#132036" stroke="#24344f"/>
-    <text x="78" y="192" fill="#94a3b8" font-size="14" font-weight="600">USD / BRL PTAX</text>
-    <text x="78" y="236" fill="#f8fafc" font-size="34" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${data.usdBrlRate.toFixed(4)}</text>
-    <text x="78" y="259" fill="#34d399" font-size="13">${escapeXml(data.fxSource)}</text>
+    <rect x="48" y="158" width="348" height="116" rx="12" fill="#132036" stroke="#24344f"/>
+    <text x="72" y="190" fill="#94a3b8" font-size="13" font-weight="600">USD / BRL PTAX &amp; CNY / BRL</text>
+    <text x="72" y="232" fill="#f8fafc" font-size="32" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${data.usdBrlRate.toFixed(4)}</text>
+    <text x="72" y="257" fill="#34d399" font-size="13">CNY/BRL ${data.cnyBrlRate.toFixed(4)} · ${escapeXml(data.fxSource)}</text>
 
-    <rect x="330" y="160" width="256" height="114" rx="12" fill="#132036" stroke="#24344f"/>
-    <text x="352" y="192" fill="#94a3b8" font-size="14" font-weight="600">CNY / BRL CROSS</text>
-    <text x="352" y="236" fill="#f8fafc" font-size="34" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${data.cnyBrlRate.toFixed(4)}</text>
-    <text x="352" y="259" fill="#94a3b8" font-size="13">China sourcing rate</text>
+    <rect x="426" y="158" width="348" height="116" rx="12" fill="#132036" stroke="#24344f"/>
+    <text x="450" y="190" fill="#94a3b8" font-size="13" font-weight="600">RTS LANDED ($${data.sampleCustomsUsd.toFixed(0)} CIF · LEI 15.502/26)</text>
+    <text x="450" y="232" fill="#f8fafc" font-size="30" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">$${data.spLandedUsd.toFixed(2)} SP</text>
+    <text x="450" y="257" fill="#fbbf24" font-size="13">R$ ${data.spLandedBrl.toFixed(2)} · PA (${data.paIcmsPct}%): $${data.paLandedUsd.toFixed(2)}</text>
 
-    <rect x="604" y="160" width="260" height="114" rx="12" fill="#132036" stroke="#24344f"/>
-    <text x="626" y="192" fill="#94a3b8" font-size="14" font-weight="600">RTS LANDED ($${data.sampleCustomsUsd.toFixed(0)} CIF)</text>
-    <text x="626" y="236" fill="#f8fafc" font-size="30" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">R$ ${data.spLandedBrl.toFixed(2)}</text>
-    <text x="626" y="259" fill="#fbbf24" font-size="13">PA (${data.paIcmsPct}%): R$ ${data.paLandedBrl.toFixed(2)}</text>
-
-    <rect x="882" y="160" width="262" height="114" rx="12" fill="#132036" stroke="#24344f"/>
-    <text x="904" y="192" fill="#94a3b8" font-size="14" font-weight="600">COMEX NCM ${escapeXml(data.comexNcmChapter)}</text>
-    <text x="904" y="236" fill="#34d399" font-size="32" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escapeXml(fmtSignedPct(data.comexMomPct))}</text>
-    <text x="904" y="259" fill="#94a3b8" font-size="13">MoM · YoY ${escapeXml(fmtSignedPct(data.comexYoyPct))} (${escapeXml(data.comexLatestPeriod)})</text>
+    <rect x="804" y="158" width="348" height="116" rx="12" fill="#132036" stroke="#24344f"/>
+    <text x="828" y="190" fill="#94a3b8" font-size="13" font-weight="600">COMEX NCM ${escapeXml(data.comexNcmChapter)} (CN -&gt; BR)</text>
+    <text x="828" y="232" fill="#34d399" font-size="32" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escapeXml(fmtSignedPct(data.comexMomPct))}</text>
+    <text x="828" y="257" fill="#94a3b8" font-size="13">MoM · YoY ${escapeXml(fmtSignedPct(data.comexYoyPct))} (${escapeXml(data.comexLatestPeriod)})</text>
   </g>
 
-  <!-- Bar Chart Panel -->
-  <rect x="56" y="298" width="1088" height="214" rx="12" fill="#0f1a2e" stroke="#24344f"/>
-  <text x="80" y="330" fill="#e2e8f0" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16" font-weight="700">Sample SKU Landed Cost Comparison ($32 FOB + $8 Freight = $40 Customs Value)</text>
+  <!-- Bar Chart Panel (x=48..1152, barX + barWidth <= 860, labels <= 1130) -->
+  <rect x="48" y="296" width="1104" height="216" rx="12" fill="#0f1a2e" stroke="#24344f"/>
+  <text x="72" y="328" fill="#e2e8f0" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16" font-weight="700">Sample SKU Landed Cost ($32 FOB + $8 Freight = $40 CIF · Lei 15.502/2026)</text>
 
   <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14">
-    <text x="80" y="368" fill="#94a3b8">Customs Value (CIF)</text>
-    <rect x="290" y="352" width="${customsW}" height="24" rx="5" fill="#475569"/>
-    <text x="${302 + customsW}" y="369" fill="#e2e8f0">$${data.sampleCustomsUsd.toFixed(2)}</text>
+    <text x="72" y="368" fill="#94a3b8">Customs Value (CIF)</text>
+    <rect x="${barX}" y="352" width="${customsW}" height="24" rx="5" fill="#475569"/>
+    <text x="${barX + customsW + 12}" y="369" fill="#e2e8f0">$${data.sampleCustomsUsd.toFixed(2)}</text>
 
-    <text x="80" y="408" fill="#94a3b8">Remessa SP (${data.spIcmsPct}% ICMS)</text>
-    <rect x="290" y="392" width="${spW}" height="24" rx="5" fill="#10b981"/>
-    <text x="${302 + spW}" y="409" fill="#34d399">$${data.spLandedUsd.toFixed(2)} (R$ ${data.spLandedBrl.toFixed(2)})</text>
+    <text x="72" y="408" fill="#94a3b8">Remessa SP (${data.spIcmsPct}% ICMS)</text>
+    <rect x="${barX}" y="392" width="${spW}" height="24" rx="5" fill="#10b981"/>
+    <text x="${barX + spW + 12}" y="409" fill="#34d399">$${data.spLandedUsd.toFixed(2)} (R$ ${data.spLandedBrl.toFixed(2)})</text>
 
-    <text x="80" y="448" fill="#94a3b8">Remessa PA (${data.paIcmsPct}% ICMS)</text>
-    <rect x="290" y="432" width="${paW}" height="24" rx="5" fill="#0ea5e9"/>
-    <text x="${302 + paW}" y="449" fill="#38bdf8">$${data.paLandedUsd.toFixed(2)} (R$ ${data.paLandedBrl.toFixed(2)})</text>
+    <text x="72" y="448" fill="#94a3b8">Remessa PA (${data.paIcmsPct}% ICMS)</text>
+    <rect x="${barX}" y="432" width="${paW}" height="24" rx="5" fill="#0ea5e9"/>
+    <text x="${barX + paW + 12}" y="449" fill="#38bdf8">$${data.paLandedUsd.toFixed(2)} (R$ ${data.paLandedBrl.toFixed(2)})</text>
 
-    <text x="80" y="488" fill="#94a3b8">Formal Import (1-unit)</text>
-    <rect x="290" y="472" width="${formalW}" height="24" rx="5" fill="#f59e0b"/>
-    <text x="${302 + formalW}" y="489" fill="#fbbf24">$${data.formalSpLandedUsd.toFixed(2)}</text>
+    <text x="72" y="488" fill="#94a3b8">Formal Import (1-unit)</text>
+    <rect x="${barX}" y="472" width="${formalW}" height="24" rx="5" fill="#f59e0b"/>
+    <text x="${barX + formalW + 12}" y="489" fill="#fbbf24">$${data.formalSpLandedUsd.toFixed(2)}</text>
   </g>
 
-  <!-- Price Cliff Alert Banner -->
-  <rect x="56" y="534" width="1088" height="68" rx="10" fill="#2c1d07" stroke="#b45309" stroke-width="1.5"/>
-  <text x="80" y="563" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">PRICE-CLIFF ALERT · SHOPEE BR</text>
-  <text x="80" y="587" fill="#fef3c7" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16">Listing at R$ ${data.cliffSamplePriceBrl.toFixed(2)} crosses the R$ ${data.cliffThresholdBrl.toFixed(0)} fee tier jump — keep price at or below R$ ${data.cliffRecommendedBelowBrl.toFixed(2)} to protect margin.</text>
+  <!-- Price Cliff Alert Banner (text comfortably inside x=72..1128) -->
+  <rect x="48" y="534" width="1104" height="68" rx="10" fill="#2c1d07" stroke="#b45309" stroke-width="1.5"/>
+  <text x="72" y="563" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">PRICE-CLIFF ALERT · SHOPEE BR</text>
+  <text x="72" y="587" fill="#fef3c7" font-family="system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15">R$ ${data.cliffSamplePriceBrl.toFixed(2)} crosses the R$ ${data.cliffThresholdBrl.toFixed(0)} fee jump — cap listing at R$ ${data.cliffRecommendedBelowBrl.toFixed(2)} to protect margin.</text>
 
   <!-- Footer -->
-  <text x="56" y="640" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Sources: BCB SGS PTAX · Frankfurter FX · MDIC Comex Stat · Remessa Conforme 2026</text>
-  <text x="1144" y="640" text-anchor="end" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">braziltradeintel.com</text>
+  <text x="48" y="640" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Sources: BCB SGS PTAX · Frankfurter FX · MDIC Comex Stat · Lei 15.502/2026 RTS</text>
+  <text x="1152" y="640" text-anchor="end" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">braziltradeintel.com</text>
 </svg>
 `;
 }
@@ -250,7 +247,7 @@ export async function generateDailySignal(options: {
     `Brazil cross-border signal (${date}):`,
     ``,
     `• USD/BRL PTAX: ${dataSnapshot.usdBrlRate.toFixed(4)} | CNY/BRL: ${dataSnapshot.cnyBrlRate.toFixed(4)}`,
-    `• $40 CIF sample under 2026 Remessa Conforme:`,
+    `• $40 CIF sample under Lei 15.502/2026 Remessa Conforme:`,
     `  - SP (${dataSnapshot.spIcmsPct}% ICMS): $${dataSnapshot.spLandedUsd.toFixed(2)} (R$ ${dataSnapshot.spLandedBrl.toFixed(2)})`,
     `  - PA (${dataSnapshot.paIcmsPct}% ICMS): $${dataSnapshot.paLandedUsd.toFixed(2)} (R$ ${dataSnapshot.paLandedBrl.toFixed(2)})`,
     `• NCM 3304 (China to Brazil) Comex Stat: ${fmtSignedPct(dataSnapshot.comexMomPct)} MoM / ${fmtSignedPct(dataSnapshot.comexYoyPct)} YoY`,

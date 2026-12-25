@@ -63,29 +63,43 @@ describe('27-UF ICMS / DIFAL tables', () => {
   });
 });
 
-describe('Remessa Conforme (RTS) calculation', () => {
-  it('calculates RTS <= $50 with 20% II and ICMS por dentro', () => {
-    const res = calculateRemessaConforme({
+describe('Remessa Conforme (RTS) calculation (Lei 15.502/2026)', () => {
+  it('calculates RTS <= $50 with 0% II and ICMS por dentro (SP 17% and PA 19%)', () => {
+    const sp = calculateRemessaConforme({
+      customsValueUsd: 40,
+      destinationUf: 'SP',
+      usdBrlRate: 5.5,
+    });
+    assert.equal(sp.eligible, true);
+    assert.equal(sp.tier, 'up_to_50_usd');
+    assert.equal(sp.iiRatePct, 0);
+    assert.equal(sp.iiDeductionUsd, 0);
+    assert.equal(sp.iiUsd, 0);
+    assert.equal(sp.icmsRatePct, 17);
+    assert.equal(sp.icmsUsd, 8.19);
+    assert.equal(sp.totalTaxesUsd, 8.19);
+    assert.equal(sp.landedCostUsd, 48.19);
+
+    const pa = calculateRemessaConforme({
       customsValueUsd: 40,
       destinationUf: 'PA',
       usdBrlRate: 5.5,
     });
-
-    assert.equal(res.eligible, true);
-    assert.equal(res.tier, 'up_to_50_usd');
-    assert.equal(res.iiRatePct, 20);
-    assert.equal(res.iiDeductionUsd, 0);
-    assert.equal(res.iiUsd, 8);
-    assert.equal(res.icmsRatePct, 19);
-    // (40 + 8) / (1 - 0.19) = 59.2592... -> 59.26
-    assert.equal(res.icmsBaseUsd, 59.26);
-    assert.equal(res.icmsUsd, 11.26);
-    assert.equal(res.totalTaxesUsd, 19.26);
-    assert.equal(res.landedCostUsd, 59.26);
-    assert.equal(res.landedCostBrl, 325.93);
+    assert.equal(pa.eligible, true);
+    assert.equal(pa.tier, 'up_to_50_usd');
+    assert.equal(pa.iiRatePct, 0);
+    assert.equal(pa.iiDeductionUsd, 0);
+    assert.equal(pa.iiUsd, 0);
+    assert.equal(pa.icmsRatePct, 19);
+    // 40 / (1 - 0.19) = 49.3827... -> 49.38
+    assert.equal(pa.icmsBaseUsd, 49.38);
+    assert.equal(pa.icmsUsd, 9.38);
+    assert.equal(pa.totalTaxesUsd, 9.38);
+    assert.equal(pa.landedCostUsd, 49.38);
+    assert.equal(pa.landedCostBrl, 271.6);
   });
 
-  it('calculates RTS > $50 and <= $3,000 with 60% II minus $20 deduction', () => {
+  it('calculates RTS > $50 and <= $3,000 with 60% II minus $30 deduction', () => {
     const res = calculateRemessaConforme({
       customsValueUsd: 100,
       destinationUf: 'SP',
@@ -95,15 +109,15 @@ describe('Remessa Conforme (RTS) calculation', () => {
     assert.equal(res.eligible, true);
     assert.equal(res.tier, 'above_50_up_to_3000_usd');
     assert.equal(res.iiRatePct, 60);
-    assert.equal(res.iiDeductionUsd, 20);
-    assert.equal(res.iiUsd, 40);
+    assert.equal(res.iiDeductionUsd, 30);
+    assert.equal(res.iiUsd, 30);
     assert.equal(res.icmsRatePct, 17);
-    // (100 + 40) / 0.83 = 168.6746... -> 168.67
-    assert.equal(res.icmsBaseUsd, 168.67);
-    assert.equal(res.icmsUsd, 28.67);
-    assert.equal(res.totalTaxesUsd, 68.67);
-    assert.equal(res.landedCostUsd, 168.67);
-    assert.equal(res.landedCostBrl, 843.37);
+    // (100 + 30) / 0.83 = 156.6265... -> 156.63
+    assert.equal(res.icmsBaseUsd, 156.63);
+    assert.equal(res.icmsUsd, 26.63);
+    assert.equal(res.totalTaxesUsd, 56.63);
+    assert.equal(res.landedCostUsd, 156.63);
+    assert.equal(res.landedCostBrl, 783.13);
   });
 
   it('marks RTS > $3,000 as ineligible and recommends formal_import', () => {

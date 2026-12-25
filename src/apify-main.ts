@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { pathToFileURL } from 'node:url';
 import type { HttpClient } from './connectors/http.ts';
 import { evaluateBrazilTrade } from './service.ts';
-import { DEFAULT_USD_BRL_FALLBACK, parseLandedCostRequest } from './tax-engine.ts';
+import { parseLandedCostRequest } from './tax-engine.ts';
 import { BRAZIL_UF_CODES, ValidationError, type BrazilTradeEvaluation } from './types.ts';
 
 export const PPE_EVENT_PRICES_USD = {
@@ -57,10 +57,18 @@ export interface RunApifyActorOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+export interface ApifyBatchItemError {
+  ok: false;
+  itemIndex: number;
+  error: unknown;
+}
+
 export interface ApifyBatchRunResult {
   mode: 'batch';
   simulated: boolean;
   itemsProcessed: number;
+  chargeLimitReached: boolean;
+  errors: ApifyBatchItemError[];
   itemizedCharges: Record<PpeEventName, number>;
   totalChargedUsd: number;
   ledger: ApifyChargeRecord[];
@@ -90,6 +98,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function parseRequestUrl(rawUrl: string | undefined, hostHeader?: string | undefined): URL | null {
+  try {
+    const candidate = rawUrl ?? '/';
+    if (candidate.startsWith('//')) return null;
+    const baseHost = typeof hostHeader === 'string' && /^[a-zA-Z0-9.:[\]-]+$/.test(hostHeader.trim())
+      ? hostHeader.trim()
+      : 'localhost';
+    return new URL(candidate, `http://${baseHost}`);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the Apify Standby listen port giving priority to ACTOR_WEB_SERVER_PORT.
+ */
+export function resolveStandbyPort(env: NodeJS.ProcessEnv, explicitPort?: number): number {
+  if (explicitPort !== undefined) return explicitPort;
+  const raw = env['ACTOR_WEB_SERVER_PORT'] || env['APIFY_ACTOR_STANDBY_PORT'] || env['PORT'];
+  if (raw !== undefined && raw !== '') {
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535) {
+      return parsed;
+    }
+  }
+  return 4370;
+}
+
 /**
  * Applies optional Apify UI feature toggles (`includeComexTrend`, `includeAnvisaCheck`).
  * When explicitly `false`, removes the corresponding lookup key so it neither runs nor bills.
@@ -117,7 +153,7 @@ export function prepareApifyItemInput(raw: unknown): Record<string, unknown> {
 
 /**
  * Maps an executed `BrazilTradeEvaluation` to exact itemized PPE events.
- * Add-on events are billed ONLY when both requested and actually returned.
+ * Add-on events are billed ONLY when both requested and actually returned with status === 'ok'.
  */
 export function computeItemizedPpeEvents(evaluation: BrazilTradeEvaluation): ItemizedPpeBilling {
   const events: PpeChargeItem[] = [
@@ -138,7 +174,7 @@ export function computeItemizedPpeEvents(evaluation: BrazilTradeEvaluation): Ite
     });
   }
 
-  if (evaluation.request.ncmChapter !== null && evaluation.comexTrend !== null) {
+  if (evaluation.request.ncmChapter !== null && evaluation.comexTrend?.status === 'ok') {
     events.push({
       eventName: 'comex-trade-trend',
       count: 1,
@@ -147,7 +183,7 @@ export function computeItemizedPpeEvents(evaluation: BrazilTradeEvaluation): Ite
     });
   }
 
-  if (evaluation.request.productKeyword !== null && evaluation.anvisaBarrier !== null) {
+  if (evaluation.request.productKeyword !== null && evaluation.anvisaBarrier?.status === 'ok') {
     events.push({
       eventName: 'anvisa-compliance-check',
       count: 1,
@@ -190,43 +226,48 @@ function createSimulatedRuntime(input: unknown): {
   return { runtime, pushed };
 }
 
-async function tryLoadApifyRuntime(): Promise<ApifyActorRuntime | null> {
+async function loadApifyRuntimeOrThrow(): Promise<ApifyActorRuntime> {
+  const modName = 'apify';
+  let mod: {
+    Actor?: {
+      init(): Promise<void>;
+      getInput(): Promise<unknown>;
+      charge(params: { eventName: string; count?: number }): Promise<unknown>;
+      pushData(item: unknown): Promise<void>;
+      exit(exitCode?: number): Promise<void>;
+    };
+  };
   try {
-    const modName = 'apify';
-    const mod = (await import(modName)) as {
-      Actor?: {
-        init(): Promise<void>;
-        getInput(): Promise<unknown>;
-        charge(params: { eventName: string; count?: number }): Promise<unknown>;
-        pushData(item: unknown): Promise<void>;
-        exit(exitCode?: number): Promise<void>;
-      };
-    };
-    if (!mod.Actor) return null;
-    const Actor = mod.Actor;
-    return {
-      init: () => Actor.init(),
-      getInput: () => Actor.getInput(),
-      charge: params => Actor.charge(params),
-      pushData: item => Actor.pushData(item),
-      exit: exitCode => Actor.exit(exitCode),
-    };
-  } catch {
-    return null;
+    mod = (await import(modName)) as typeof mod;
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Failed to load 'apify' SDK (${detail}). Set APIFY_SIMULATE=1 or pass simulate: true for local simulation.`,
+    );
   }
+  if (!mod.Actor) {
+    throw new Error(
+      "Loaded 'apify' module does not export Actor. Set APIFY_SIMULATE=1 or pass simulate: true for local simulation.",
+    );
+  }
+  const Actor = mod.Actor;
+  return {
+    init: () => Actor.init(),
+    getInput: () => Actor.getInput(),
+    charge: params => Actor.charge(params),
+    pushData: item => Actor.pushData(item),
+    exit: exitCode => Actor.exit(exitCode),
+  };
 }
 
-function sanitizeDeterministicInput(
-  raw: Record<string, unknown>,
-  defaultUsdBrlRate: number,
-): Record<string, unknown> {
+/**
+ * Strips upstream enrichment triggers without injecting a fake usdBrlRate override.
+ */
+function stripUpstreamTriggers(raw: Record<string, unknown>): Record<string, unknown> {
   const copy = prepareApifyItemInput(raw);
   delete copy['ncmChapter'];
   delete copy['productKeyword'];
   delete copy['cep'];
-  if (copy['usdBrlRate'] === undefined || copy['usdBrlRate'] === null) {
-    copy['usdBrlRate'] = defaultUsdBrlRate;
-  }
   return copy;
 }
 
@@ -237,7 +278,7 @@ const STANDBY_LANDED_COST_SCHEMA = {
     fobUsd: { type: 'number', minimum: 0.01 },
     freightUsd: { type: 'number', minimum: 0, default: 0 },
     insuranceUsd: { type: 'number', minimum: 0, default: 0 },
-    destinationUf: { type: 'string', enum: [...BRAZIL_UF_CODES], default: 'SP' },
+    destinationUf: { type: 'string', enum: [...BRAZIL_UF_CODES] },
     originUf: { type: 'string', enum: [...BRAZIL_UF_CODES] },
     regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare'], default: 'compare' },
     usdBrlRate: { type: 'number', minimum: 1, maximum: 20 },
@@ -250,12 +291,12 @@ const STANDBY_LANDED_COST_SCHEMA = {
 const STANDBY_MCP_TOOLS = [
   {
     name: 'calculate_brazil_landed_cost',
-    description: 'Deterministic 2026 Brazil landed-cost calculator (Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, and 4 marketplace fee cliffs). PPE: $0.004/call.',
+    description: '2026 Brazil landed-cost calculator (Lei 15.502/2026 Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, and 4 marketplace fee cliffs). Uses cached live BCB PTAX FX unless usdBrlRate is supplied. PPE: $0.004/call.',
     inputSchema: STANDBY_LANDED_COST_SCHEMA,
   },
   {
     name: 'get_brazil_trade_intel',
-    description: 'Full Brazil trade intel: landed cost ($0.004) plus optional CEP routing (+$0.001), MDIC Comex Stat NCM trend (+$0.002), and ANVISA barrier check (+$0.002).',
+    description: 'Full Brazil trade intel: landed cost ($0.004) plus optional CEP routing (+$0.001), MDIC Comex Stat NCM trend (+$0.002), and ANVISA barrier check (+$0.002). Add-ons charged only on success.',
     inputSchema: {
       ...STANDBY_LANDED_COST_SCHEMA,
       properties: {
@@ -320,16 +361,25 @@ async function chargeItemized(
   ledger: ApifyChargeRecord[],
   source: ApifyChargeRecord['source'],
   now: () => Date,
-): Promise<void> {
+): Promise<{ limitReached: boolean; chargedEvents: PpeChargeItem[] }> {
   const ts = now().toISOString();
+  const chargedEvents: PpeChargeItem[] = [];
   for (const ev of billing.events) {
-    await runtime.charge({ eventName: ev.eventName, count: ev.count });
+    const chargeRes = (await runtime.charge({ eventName: ev.eventName, count: ev.count })) as
+      | { eventChargeLimitReached?: boolean }
+      | null
+      | undefined;
+    if (chargeRes?.eventChargeLimitReached === true) {
+      return { limitReached: true, chargedEvents };
+    }
     ledger.push({
       ...ev,
       source,
       timestamp: ts,
     });
+    chargedEvents.push(ev);
   }
+  return { limitReached: false, chargedEvents };
 }
 
 function summarizeLedger(ledger: readonly ApifyChargeRecord[]): {
@@ -370,13 +420,7 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
     runtime = createSimulatedRuntime(options.input).runtime;
     simulated = true;
   } else {
-    const apifyRuntime = await tryLoadApifyRuntime();
-    if (apifyRuntime) {
-      runtime = apifyRuntime;
-    } else {
-      runtime = createSimulatedRuntime(options.input).runtime;
-      simulated = true;
-    }
+    runtime = await loadApifyRuntimeOrThrow();
   }
 
   await runtime.init();
@@ -391,15 +435,18 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
 
   if (resolvedMode === 'standby') {
     const host = options.host ?? (simulated ? '127.0.0.1' : '0.0.0.0');
-    const envPort = Number(env['APIFY_ACTOR_STANDBY_PORT'] || env['PORT']);
-    const port = options.port ?? (Number.isInteger(envPort) && envPort >= 0 && envPort <= 65535 ? envPort : 4370);
+    const port = resolveStandbyPort(env, options.port);
 
     const server = createServer((req, res) => {
-      const method = (req.method ?? 'GET').toUpperCase();
-      const url = new URL(req.url ?? '/', 'http://localhost');
-
       void (async () => {
         try {
+          const method = (req.method ?? 'GET').toUpperCase();
+          const url = parseRequestUrl(req.url, req.headers.host);
+          if (!url) {
+            sendJson(res, 400, { error: 'invalid_url', message: 'Malformed request URL' });
+            return;
+          }
+
           // Apify Standby readiness probe sends GET / with x-apify-container-server-readiness-probe.
           if (method === 'GET' && (url.pathname === '/' || url.pathname === '/v1/healthz')) {
             sendJson(res, 200, {
@@ -422,7 +469,14 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
             }
             const evaluation = await evaluateBrazilTrade(prepared, { http: options.http, now });
             const ppeBilling = computeItemizedPpeEvents(evaluation);
-            await chargeItemized(runtime, ppeBilling, ledger, 'standby_rest', now);
+            const chargeOutcome = await chargeItemized(runtime, ppeBilling, ledger, 'standby_rest', now);
+            if (chargeOutcome.limitReached) {
+              sendJson(res, 402, {
+                error: 'charge_limit_reached',
+                message: 'Apify pay-per-event charge limit reached.',
+              });
+              return;
+            }
             sendJson(res, 200, { ...evaluation, ppeBilling }, buildBillingHeaders(ppeBilling));
             return;
           }
@@ -498,7 +552,7 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
               }
 
               const effectiveInput = toolName === 'calculate_brazil_landed_cost'
-                ? sanitizeDeterministicInput(rawArgs, DEFAULT_USD_BRL_FALLBACK)
+                ? stripUpstreamTriggers(rawArgs)
                 : prepareApifyItemInput(rawArgs);
 
               const validated = parseLandedCostRequest(effectiveInput);
@@ -513,7 +567,15 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
 
               const evaluation = await evaluateBrazilTrade(effectiveInput, { http: options.http, now });
               const ppeBilling = computeItemizedPpeEvents(evaluation);
-              await chargeItemized(runtime, ppeBilling, ledger, 'standby_mcp', now);
+              const chargeOutcome = await chargeItemized(runtime, ppeBilling, ledger, 'standby_mcp', now);
+              if (chargeOutcome.limitReached) {
+                sendJson(res, 402, {
+                  jsonrpc: '2.0',
+                  id,
+                  error: { code: -32002, message: 'Apify pay-per-event charge limit reached.' },
+                });
+                return;
+              }
 
               const output = { ...evaluation, ppeBilling };
               sendJson(
@@ -543,6 +605,7 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
 
           sendJson(res, 404, { error: 'not_found', message: `No route for ${method} ${url.pathname}` });
         } catch (err) {
+          if (res.headersSent) return;
           if (err instanceof ValidationError) {
             sendJson(res, 400, err.toJSON());
           } else if (err instanceof Error && err.message === 'payload_too_large') {
@@ -592,15 +655,31 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
     : [rawInput];
 
   const results: Array<BrazilTradeEvaluation & { ppeBilling: ItemizedPpeBilling }> = [];
+  const errors: ApifyBatchItemError[] = [];
+  let chargeLimitReached = false;
 
-  for (const rawItem of batchItems) {
-    const prepared = prepareApifyItemInput(rawItem);
-    const evaluation = await evaluateBrazilTrade(prepared, { http: options.http, now });
-    const ppeBilling = computeItemizedPpeEvents(evaluation);
-    await chargeItemized(runtime, ppeBilling, ledger, 'batch', now);
-    const record = { ...evaluation, ppeBilling };
-    await runtime.pushData(record);
-    results.push(record);
+  for (let itemIndex = 0; itemIndex < batchItems.length; itemIndex++) {
+    const rawItem = batchItems[itemIndex];
+    try {
+      const prepared = prepareApifyItemInput(rawItem);
+      const evaluation = await evaluateBrazilTrade(prepared, { http: options.http, now });
+      const ppeBilling = computeItemizedPpeEvents(evaluation);
+      const chargeOutcome = await chargeItemized(runtime, ppeBilling, ledger, 'batch', now);
+      if (chargeOutcome.limitReached) {
+        chargeLimitReached = true;
+        break;
+      }
+      const record = { ...evaluation, ppeBilling };
+      await runtime.pushData(record);
+      results.push(record);
+    } catch (err) {
+      const errorPayload = err instanceof ValidationError
+        ? err.toJSON()
+        : { message: err instanceof Error ? err.message : String(err) };
+      const errRecord: ApifyBatchItemError = { ok: false, itemIndex, error: errorPayload };
+      errors.push(errRecord);
+      await runtime.pushData(errRecord);
+    }
   }
 
   await runtime.exit(0);
@@ -610,6 +689,8 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
     mode: 'batch',
     simulated,
     itemsProcessed: results.length,
+    chargeLimitReached,
+    errors,
     itemizedCharges,
     totalChargedUsd,
     ledger,
@@ -637,6 +718,8 @@ if (isMainModule(import.meta.url)) {
         mode: res.mode,
         simulated: res.simulated,
         itemsProcessed: res.itemsProcessed,
+        chargeLimitReached: res.chargeLimitReached,
+        errorCount: res.errors.length,
         itemizedCharges: res.itemizedCharges,
         totalChargedUsd: res.totalChargedUsd,
       }));
