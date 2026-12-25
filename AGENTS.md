@@ -33,4 +33,4 @@ npm run check
 
 ## 运维登记
 
-线上 https://br.acity.me，首尔 `tencent`（`43.131.233.151`），`brazil-trade-intel.service`（独立 `/opt/node24/bin/node`）与 `brazil-trade-intel-monitor.timer`，端口 4370。登记在 `~/ops-hub/portfolio.yaml` 的 `brazil-trade-intel`。
+线上 https://br.acity.me，首尔 `tencent`，`brazil-trade-intel.service`（独立 `/opt/node24/bin/node`）与 `brazil-trade-intel-monitor.timer`，端口 4370。登记在 `~/ops-hub/portfolio.yaml` 的 `brazil-trade-intel`。

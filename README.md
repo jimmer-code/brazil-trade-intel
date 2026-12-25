@@ -1,5 +1,10 @@
 # Brazil Trade Intel
 
+> **Live Web & API (EN / PT / CN):** https://br.acity.me · [Português](https://br.acity.me/pt) · [简体中文](https://br.acity.me/cn)  
+> **Apify Store (Pay-Per-Event + Standby MCP):** https://apify.com/jimmer_intel/brazil-trade-intel  
+> **Free Google Sheets Formula (`=BR_LANDED_COST`):** https://br.acity.me/sheets  
+> **MCP Server Endpoint:** `https://br.acity.me/mcp` · `https://jimmer-intel--brazil-trade-intel.apify.actor/mcp` · [`/llms.txt`](https://br.acity.me/llms.txt) · [`/openapi.json`](https://br.acity.me/openapi.json)
+
 Zero-PII, zero-proxy, zero-dependency standalone Node 24 TypeScript engine for **2026 Brazil cross-border landed-cost calculation, tax comparison, FX, CEP routing, NCM trade momentum, and ANVISA cosmetics barrier checks**.
 
 ## Features

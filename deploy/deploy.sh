@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploy brazil-trade-intel to Seoul (tencent) behind Caddy HTTPS.
 # Dry-run by default: pass --yes to execute remote changes.
-# Optional: BTI_DOMAIN (default: br.acity.me), BTI_REMOTE (default: ubuntu@43.131.233.151).
+# Optional: BTI_DOMAIN (default: br.acity.me), BTI_REMOTE (default: jimmy-tencent).
 set -euo pipefail
 
 APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REMOTE="${BTI_REMOTE:-ubuntu@43.131.233.151}"
+REMOTE="${BTI_REMOTE:-jimmy-tencent}"
 DOMAIN="${BTI_DOMAIN:-br.acity.me}"
 REMOTE_DIR=/opt/brazil-trade-intel
 DATA_DIR=/var/lib/brazil-trade-intel
