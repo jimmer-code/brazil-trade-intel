@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jimmer-code/brazil-trade-intel",
+  "title": "Brazil Trade Intel",
+  "description": "2026 Brazil landed-cost, Remessa Conforme/27-UF ICMS, BCB FX, Comex Stat & ANVISA MCP server.",
+  "websiteUrl": "https://br.acity.me",
+  "repository": {
+    "url": "https://github.com/jimmer-code/brazil-trade-intel",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://br.acity.me/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer API key (get one at https://br.acity.me)",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://jimmer-intel--brazil-trade-intel.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer Apify API token (Pay-Per-Event via https://apify.com/jimmer_intel/brazil-trade-intel)",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
