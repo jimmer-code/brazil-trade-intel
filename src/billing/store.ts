@@ -254,7 +254,21 @@ CREATE TABLE IF NOT EXISTS sheets_free_quota (
   calls_used INTEGER NOT NULL CHECK (calls_used >= 0),
   PRIMARY KEY (email_hash, month_key)
 );
+
+CREATE TABLE IF NOT EXISTS pending_cn_orders (
+  out_order_id TEXT PRIMARY KEY,
+  customer_email TEXT NOT NULL,
+  sku TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `;
+
+export interface PendingCnOrder {
+  outOrderId: string;
+  customerEmail: string;
+  sku: string;
+  createdAt: string;
+}
 
 export interface BillingStore {
   wouldMintOrRedeliver(event: BillingEventInput): boolean;
@@ -266,6 +280,8 @@ export interface BillingStore {
   inspectApiKey(rawKey: string | undefined | null): InspectApiKeyResult;
   consumeCredits(rawKey: string | undefined | null, amount: number, refId?: string): ConsumeCreditsResult;
   consumeSheetsFreeQuota(email: string, monthlyLimit?: number): SheetsQuotaResult;
+  createPendingCnOrder(customerEmail: string, sku: string): PendingCnOrder;
+  getPendingCnOrder(outOrderId: string): PendingCnOrder | null;
   reissueKeyByOrderId(orderId: string): ReissueKeyResult;
   ping(): boolean;
   getStats(): BillingStats;
@@ -1435,6 +1451,31 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     };
   }
 
+  function createPendingCnOrder(customerEmail: string, sku: string): PendingCnOrder {
+    const outOrderId = `bticn_${randomBytes(12).toString('hex')}`;
+    const normalizedEmail = customerEmail.trim().toLowerCase();
+    const ts = now().toISOString();
+    db.prepare(
+      'INSERT INTO pending_cn_orders (out_order_id, customer_email, sku, created_at) VALUES (?, ?, ?, ?)',
+    ).run(outOrderId, normalizedEmail, sku.trim(), ts);
+    return { outOrderId, customerEmail: normalizedEmail, sku: sku.trim(), createdAt: ts };
+  }
+
+  function getPendingCnOrder(outOrderId: string): PendingCnOrder | null {
+    const trimmed = outOrderId.trim();
+    if (!trimmed) return null;
+    const row = db
+      .prepare('SELECT out_order_id, customer_email, sku, created_at FROM pending_cn_orders WHERE out_order_id = ?')
+      .get(trimmed) as { out_order_id: string; customer_email: string; sku: string; created_at: string } | undefined;
+    if (!row) return null;
+    return {
+      outOrderId: row.out_order_id,
+      customerEmail: row.customer_email,
+      sku: row.sku,
+      createdAt: row.created_at,
+    };
+  }
+
   return {
     wouldMintOrRedeliver,
     processBillingEvent,
@@ -1442,6 +1483,8 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     inspectApiKey,
     consumeCredits,
     consumeSheetsFreeQuota,
+    createPendingCnOrder,
+    getPendingCnOrder,
     reissueKeyByOrderId,
     ping,
     getStats,

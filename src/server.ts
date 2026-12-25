@@ -11,8 +11,14 @@ import {
 import { dispatchApiKeyDelivery, type DeliveryConfig } from './billing/delivery.ts';
 import {
   MianbaoduoError,
+  buildBillingEventFromVerifiedMianbaoduoOrder,
+  buildMianbaoduoCheckoutUrl,
+  fetchMianbaoduoOrderDetail,
+  getUrlKeyForMianbaoduoSku,
   parseMianbaoduoWebhookEvent,
   verifyMianbaoduoAuth,
+  type MianbaoduoConfig,
+  type MianbaoduoSkuCode,
 } from './billing/mianbaoduo.ts';
 import { getPlanByCode, getProductIdForPlan } from './billing/plans.ts';
 import { BillingError, createBillingStore, type BillingEventInput, type BillingStore } from './billing/store.ts';
@@ -55,6 +61,9 @@ export interface AppServerConfig {
   creem?: CreemConfig;
   creemWebhookSecret?: string;
   mianbaoduoWebhookSecret?: string;
+  mianbaoduo?: MianbaoduoConfig;
+  mianbaoduoFetch?: typeof globalThis.fetch;
+  glamaClaimToken?: string;
   delivery?: DeliveryConfig;
   allowDryRunDelivery?: boolean;
   adminToken?: string;
@@ -385,6 +394,14 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const mianbaoduoWebhookSecret = config.mianbaoduoWebhookSecret !== undefined
     ? config.mianbaoduoWebhookSecret
     : (env['MIANBAODUO_WEBHOOK_SECRET'] ?? '');
+  const mianbaoduoConfig: MianbaoduoConfig = {
+    devKey: config.mianbaoduo?.devKey !== undefined ? config.mianbaoduo.devKey : env['MIANBAODUO_DEV_KEY'],
+    urlKeyStarter: config.mianbaoduo?.urlKeyStarter !== undefined ? config.mianbaoduo.urlKeyStarter : env['MIANBAODUO_URLKEY_STARTER'],
+    urlKeyPro: config.mianbaoduo?.urlKeyPro !== undefined ? config.mianbaoduo.urlKeyPro : env['MIANBAODUO_URLKEY_PRO'],
+  };
+  const glamaClaimToken = (
+    config.glamaClaimToken !== undefined ? config.glamaClaimToken : (env['GLAMA_CLAIM_TOKEN'] ?? '')
+  ).trim();
   const trustProxy = config.trustProxy ?? false;
   const demoRateMax = config.demoRateLimitMax ?? DEMO_RATE_LIMIT_MAX;
   const checkoutRateMax = config.checkoutRateLimitMax ?? CHECKOUT_RATE_LIMIT_MAX;
@@ -908,8 +925,10 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   }
 
   async function handleMianbaoduoWebhook(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
-    if (!mianbaoduoWebhookSecret.trim()) {
-      sendJson(res, 503, { error: 'mianbaoduo_not_configured', message: 'MIANBAODUO_WEBHOOK_SECRET is not configured' });
+    const devKey = mianbaoduoConfig.devKey?.trim() ?? '';
+    const hasSecret = mianbaoduoWebhookSecret.trim().length > 0;
+    if (!hasSecret && !devKey) {
+      sendJson(res, 503, { error: 'mianbaoduo_not_configured', message: 'MIANBAODUO_WEBHOOK_SECRET or MIANBAODUO_DEV_KEY is not configured' });
       return { note: 'mianbaoduo_not_configured' };
     }
 
@@ -934,17 +953,48 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       ? req.headers['authorization']
       : undefined;
 
-    if (!verifyMianbaoduoAuth({
-      rawBody,
-      secret: mianbaoduoWebhookSecret,
-      signatureHeader,
-      tokenHeader,
-      authorizationHeader,
-    })) {
-      sendJson(res, 401, { error: 'invalid_signature', message: 'Missing or invalid Mianbaoduo webhook secret/signature' });
-      return { note: 'mbd_bad_auth' };
+    const hasAuthHeader = Boolean(signatureHeader || tokenHeader || authorizationHeader);
+
+    // Mode 1: Direct signed/token webhook (existing contract)
+    if (hasAuthHeader || !devKey) {
+      if (!hasSecret) {
+        sendJson(res, 503, { error: 'mianbaoduo_not_configured', message: 'MIANBAODUO_WEBHOOK_SECRET is not configured' });
+        return { note: 'mianbaoduo_not_configured' };
+      }
+      if (!verifyMianbaoduoAuth({
+        rawBody,
+        secret: mianbaoduoWebhookSecret,
+        signatureHeader,
+        tokenHeader,
+        authorizationHeader,
+      })) {
+        sendJson(res, 401, { error: 'invalid_signature', message: 'Missing or invalid Mianbaoduo webhook secret/signature' });
+        return { note: 'mbd_bad_auth' };
+      }
+
+      let payload: unknown;
+      try {
+        payload = parseJsonBuffer(rawBody);
+      } catch {
+        sendJson(res, 400, { error: 'invalid_json', message: 'Webhook body must be valid JSON' });
+        return {};
+      }
+
+      let event: BillingEventInput;
+      try {
+        event = parseMianbaoduoWebhookEvent(payload);
+      } catch (err) {
+        if (err instanceof MianbaoduoError) {
+          sendJson(res, err.status, { error: err.code, message: err.message });
+          return { note: err.code };
+        }
+        throw err;
+      }
+
+      return finalizeBillingEvent(event, res);
     }
 
+    // Mode 2: Official mbd.pub callback (unsigned POST) verified server-to-server via x.mbd.pub/api/order-detail
     let payload: unknown;
     try {
       payload = parseJsonBuffer(rawBody);
@@ -952,10 +1002,35 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       sendJson(res, 400, { error: 'invalid_json', message: 'Webhook body must be valid JSON' });
       return {};
     }
+    if (!isPlainObject(payload)) {
+      sendJson(res, 400, { error: 'invalid_webhook_payload', message: 'Webhook body must be a JSON object' });
+      return {};
+    }
 
-    let event: BillingEventInput;
+    const orderId = typeof payload['order_id'] === 'string' ? payload['order_id'].trim() : '';
+    const outOrderId = typeof payload['out_order_id'] === 'string' ? payload['out_order_id'].trim() : '';
+    const state = payload['state'];
+    if (state !== undefined && Number(state) !== 1) {
+      sendJson(res, 200, { ok: true, ignored: true, reason: 'order_not_paid' });
+      return { note: 'mbd_ignored_unpaid' };
+    }
+    if (!orderId && !outOrderId) {
+      sendJson(res, 400, { error: 'missing_order_id', message: 'Mianbaoduo callback missing order_id' });
+      return { note: 'mbd_missing_order_id' };
+    }
+
     try {
-      event = parseMianbaoduoWebhookEvent(payload);
+      const detail = await fetchMianbaoduoOrderDetail(
+        { orderId: orderId || undefined, outOrderId: outOrderId || undefined, devKey },
+        config.mianbaoduoFetch,
+      );
+      const pending = outOrderId ? store.getPendingCnOrder(outOrderId) : null;
+      if (!pending) {
+        sendJson(res, 200, { ok: true, status: 'awaiting_claim', orderId: detail.orderid });
+        return { note: 'mbd_awaiting_claim' };
+      }
+      const event = buildBillingEventFromVerifiedMianbaoduoOrder(detail, pending.customerEmail, mianbaoduoConfig);
+      return finalizeBillingEvent(event, res);
     } catch (err) {
       if (err instanceof MianbaoduoError) {
         sendJson(res, err.status, { error: err.code, message: err.message });
@@ -963,8 +1038,127 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       }
       throw err;
     }
+  }
 
-    return finalizeBillingEvent(event, res);
+  async function handleCnCheckout(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const ip = getClientIp(req, trustProxy);
+    const limit = checkCheckoutLimit(ip, now().getTime());
+    if (!limit.allowed) {
+      sendJson(res, 429, { error: 'rate_limit_exceeded', message: 'Checkout rate limit reached. Try again shortly.' }, {
+        'Retry-After': String(limit.retryAfterSec),
+      });
+      return;
+    }
+
+    let payload: unknown;
+    try {
+      const rawBody = await readRawBody(req, JSON_MAX_BODY_BYTES);
+      payload = parseJsonBuffer(rawBody);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: 'payload_too_large', message: err.message });
+        return;
+      }
+      sendJson(res, 400, { error: 'invalid_json', message: 'Request body must be valid JSON' });
+      return;
+    }
+
+    if (!isPlainObject(payload)) {
+      sendJson(res, 400, { error: 'invalid_request', message: 'Request body must be a JSON object' });
+      return;
+    }
+
+    const rawSku = typeof payload['sku'] === 'string' ? payload['sku'].trim().toLowerCase() : '';
+    if (rawSku !== 'cn_starter_5k' && rawSku !== 'cn_pro_25k') {
+      sendJson(res, 400, { error: 'invalid_sku', message: 'sku must be cn_starter_5k or cn_pro_25k' });
+      return;
+    }
+    const sku: MianbaoduoSkuCode = rawSku;
+
+    const email = typeof payload['email'] === 'string' ? payload['email'].trim().toLowerCase() : '';
+    if (!email || !EMAIL_RE.test(email) || email.length > 254) {
+      sendJson(res, 400, { error: 'invalid_email', message: 'A valid email address is required for API key delivery' });
+      return;
+    }
+
+    const urlKey = getUrlKeyForMianbaoduoSku(sku, mianbaoduoConfig);
+    if (!urlKey) {
+      sendJson(res, 503, { error: 'cn_product_not_configured', message: `Mianbaoduo product URL key not configured for ${sku}` });
+      return;
+    }
+
+    const pending = store.createPendingCnOrder(email, sku);
+    sendJson(res, 200, {
+      ok: true,
+      sku,
+      outOrderId: pending.outOrderId,
+      checkoutUrl: buildMianbaoduoCheckoutUrl(urlKey, pending.outOrderId),
+    });
+  }
+
+  async function handleCnClaim(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
+    const ip = getClientIp(req, trustProxy);
+    const limit = checkCheckoutLimit(ip, now().getTime());
+    if (!limit.allowed) {
+      sendJson(res, 429, { error: 'rate_limit_exceeded', message: 'Claim rate limit reached. Try again shortly.' }, {
+        'Retry-After': String(limit.retryAfterSec),
+      });
+      return { note: 'cn_claim_rate_limited' };
+    }
+
+    const devKey = mianbaoduoConfig.devKey?.trim() ?? '';
+    if (!devKey) {
+      sendJson(res, 503, { error: 'mianbaoduo_not_configured', message: 'MIANBAODUO_DEV_KEY is not configured' });
+      return { note: 'mbd_not_configured' };
+    }
+
+    let payload: unknown;
+    try {
+      const rawBody = await readRawBody(req, JSON_MAX_BODY_BYTES);
+      payload = parseJsonBuffer(rawBody);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: 'payload_too_large', message: err.message });
+        return {};
+      }
+      sendJson(res, 400, { error: 'invalid_json', message: 'Request body must be valid JSON' });
+      return {};
+    }
+
+    if (!isPlainObject(payload)) {
+      sendJson(res, 400, { error: 'invalid_request', message: 'Request body must be a JSON object' });
+      return {};
+    }
+
+    const orderId = typeof payload['orderId'] === 'string' ? payload['orderId'].trim() : '';
+    const outOrderId = typeof payload['outOrderId'] === 'string' ? payload['outOrderId'].trim() : '';
+    const rawEmail = typeof payload['email'] === 'string' ? payload['email'].trim().toLowerCase() : '';
+    if (!orderId && !outOrderId) {
+      sendJson(res, 400, { error: 'missing_order_id', message: 'Provide Mianbaoduo orderId or outOrderId' });
+      return {};
+    }
+
+    const pending = outOrderId ? store.getPendingCnOrder(outOrderId) : null;
+    const customerEmail = pending?.customerEmail || rawEmail;
+    if (!customerEmail || !EMAIL_RE.test(customerEmail) || customerEmail.length > 254) {
+      sendJson(res, 400, { error: 'invalid_email', message: 'A valid email address is required for API key delivery' });
+      return {};
+    }
+
+    try {
+      const detail = await fetchMianbaoduoOrderDetail(
+        { orderId: orderId || undefined, outOrderId: outOrderId || undefined, devKey },
+        config.mianbaoduoFetch,
+      );
+      const event = buildBillingEventFromVerifiedMianbaoduoOrder(detail, customerEmail, mianbaoduoConfig);
+      return finalizeBillingEvent(event, res);
+    } catch (err) {
+      if (err instanceof MianbaoduoError) {
+        sendJson(res, err.status, { error: err.code, message: err.message });
+        return { note: err.code };
+      }
+      throw err;
+    }
   }
 
   async function handleSheetsCalc(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
@@ -1175,6 +1369,20 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         } else if (method === 'GET' && path === '/openapi.json') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendJson(res, 200, renderOpenApiSpec(base), { 'cache-control': 'public, max-age=300' });
+        } else if (
+          method === 'GET' &&
+          glamaClaimToken &&
+          (path === '/.well-known/glama.json' || path === '/mcp/.well-known/glama.json')
+        ) {
+          sendJson(
+            res,
+            200,
+            {
+              $schema: 'https://glama.ai/mcp/schemas/connector.json',
+              claim: glamaClaimToken,
+            },
+            { 'cache-control': 'public, max-age=300' },
+          );
         } else if (method === 'GET' && path === '/v1/healthz') {
           const uptimeSec = Math.round((Date.now() - startedAtMs) / 1000);
           try {
@@ -1205,6 +1413,10 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           meta = await handleMcp(req, res);
         } else if (method === 'POST' && path === '/v1/checkout') {
           await handleCheckout(req, res);
+        } else if (method === 'POST' && path === '/v1/cn/checkout') {
+          await handleCnCheckout(req, res);
+        } else if (method === 'POST' && path === '/v1/cn/claim') {
+          meta = await handleCnClaim(req, res);
         } else if (method === 'POST' && path === '/webhooks/creem') {
           meta = await handleCreemWebhook(req, res);
         } else if (method === 'POST' && path === '/webhooks/mianbaoduo') {

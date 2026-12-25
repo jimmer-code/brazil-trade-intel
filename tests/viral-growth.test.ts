@@ -14,6 +14,9 @@ function signHex(rawBody: string, secret: string): string {
 
 async function startTestServer(overrides: {
   mianbaoduoWebhookSecret?: string;
+  mianbaoduo?: { devKey?: string; urlKeyStarter?: string; urlKeyPro?: string };
+  mianbaoduoFetch?: typeof globalThis.fetch;
+  glamaClaimToken?: string;
   sheetsRateLimitMax?: number;
   allowDryRunDelivery?: boolean;
   creemFetch?: typeof globalThis.fetch;
@@ -29,6 +32,9 @@ async function startTestServer(overrides: {
     creem: { apiKey: 'creem_test_key_viral' },
     creemWebhookSecret: 'whsec_creem_viral_test',
     mianbaoduoWebhookSecret: overrides.mianbaoduoWebhookSecret,
+    mianbaoduo: overrides.mianbaoduo,
+    mianbaoduoFetch: overrides.mianbaoduoFetch,
+    glamaClaimToken: overrides.glamaClaimToken,
     allowDryRunDelivery: overrides.allowDryRunDelivery ?? true,
     env: {
       CREEM_PRODUCT_STARTER: 'prod_starter_viral',
@@ -540,5 +546,126 @@ describe('n8n community node bundle', () => {
     const wf = JSON.parse(wfRaw) as { nodes: unknown[]; connections: Record<string, unknown> };
     assert.ok(wf.nodes.length >= 5);
     assert.ok(wfRaw.includes('https://br.acity.me/v1/landed-cost'));
+  });
+});
+
+describe('Glama ownership claim & official Mianbaoduo order-detail verification', () => {
+  it('serves /.well-known/glama.json and /mcp/.well-known/glama.json only when GLAMA_CLAIM_TOKEN is configured', async () => {
+    const unsetCtx = await startTestServer({ glamaClaimToken: '' });
+    try {
+      const r1 = await fetch(`${unsetCtx.baseUrl}/.well-known/glama.json`);
+      const r2 = await fetch(`${unsetCtx.baseUrl}/mcp/.well-known/glama.json`);
+      assert.equal(r1.status, 404);
+      assert.equal(r2.status, 404);
+    } finally {
+      await unsetCtx.cleanup();
+    }
+
+    const setCtx = await startTestServer({ glamaClaimToken: 'glama_claim_test_token_123' });
+    try {
+      for (const p of ['/.well-known/glama.json', '/mcp/.well-known/glama.json']) {
+        const res = await fetch(`${setCtx.baseUrl}${p}`);
+        assert.equal(res.status, 200);
+        const body = (await res.json()) as Record<string, unknown>;
+        assert.equal(body['$schema'], 'https://glama.ai/mcp/schemas/connector.json');
+        assert.equal(body['claim'], 'glama_claim_test_token_123');
+      }
+    } finally {
+      await setCtx.cleanup();
+    }
+  });
+
+  it('supports /v1/cn/checkout, server-verified official mbd.pub callback, and /v1/cn/claim', async () => {
+    const delivered: Array<Record<string, unknown>> = [];
+    const seenTokens: string[] = [];
+    const ctx = await startTestServer({
+      mianbaoduo: {
+        devKey: 'mbd_dev_token_xyz',
+        urlKeyStarter: 'YZStarterKey',
+        urlKeyPro: 'YZProKey',
+      },
+      deliveryWebhookUrl: 'https://hooks.example.com/deliver',
+      deliveryFetch: async (_url, init) => {
+        delivered.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response('ok', { status: 200 });
+      },
+      mianbaoduoFetch: async (url, init) => {
+        const headers = init?.headers as Record<string, string>;
+        seenTokens.push(headers['x-token'] ?? '');
+        const u = String(url);
+        if (u.includes('order_id=mbd_fake_unpaid')) {
+          return new Response(JSON.stringify({
+            code: 200,
+            result: { orderid: 'mbd_fake_unpaid', state: 'cancel', urlkey: 'YZStarterKey', orderamount: 139 },
+          }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        return new Response(JSON.stringify({
+          code: 200,
+          result: { orderid: 'mbd_real_001', state: 'success', urlkey: 'YZStarterKey', orderamount: 139, payway: 'alipay' },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+
+    try {
+      // 1. Create pending CN checkout
+      const coRes = await fetch(`${ctx.baseUrl}/v1/cn/checkout`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'buyer-cn@example.com', sku: 'cn_starter_5k' }),
+      });
+      assert.equal(coRes.status, 200);
+      const coBody = (await coRes.json()) as { checkoutUrl: string; outOrderId: string };
+      assert.ok(coBody.checkoutUrl.startsWith('https://mbd.pub/o/bread/YZStarterKey?out_order_id=bticn_'));
+
+      // 2. Spoofed unpaid official callback is rejected after server-side verification
+      const spoofRes = await fetch(`${ctx.baseUrl}/webhooks/mianbaoduo`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          order_id: 'mbd_fake_unpaid',
+          out_order_id: coBody.outOrderId,
+          product_url_key: 'YZStarterKey',
+          amount: 139,
+          state: 1,
+        }),
+      });
+      assert.equal(spoofRes.status, 400);
+      assert.equal(delivered.length, 0);
+
+      // 3. Real official unsigned callback verified via x.mbd.pub/api/order-detail mints key
+      const realRes = await fetch(`${ctx.baseUrl}/webhooks/mianbaoduo`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          order_id: 'mbd_real_001',
+          out_order_id: coBody.outOrderId,
+          product_url_key: 'YZStarterKey',
+          amount: 139,
+          state: 1,
+        }),
+      });
+      assert.equal(realRes.status, 200);
+      const realBody = (await realRes.json()) as Record<string, unknown>;
+      assert.equal(realBody['action'], 'minted');
+      assert.equal(realBody['creditsRemaining'], 5000);
+      assert.equal('apiKey' in realBody, false);
+      assert.equal(delivered.length, 1);
+      assert.equal(delivered[0]!['customerEmail'], 'buyer-cn@example.com');
+      assert.ok(seenTokens.every(t => t === 'mbd_dev_token_xyz'));
+
+      // 4. Self-serve /v1/cn/claim on the same order is idempotent (no double mint)
+      const claimRes = await fetch(`${ctx.baseUrl}/v1/cn/claim`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ orderId: 'mbd_real_001', email: 'buyer-cn@example.com' }),
+      });
+      assert.equal(claimRes.status, 200);
+      const claimBody = (await claimRes.json()) as Record<string, unknown>;
+      assert.equal(claimBody['idempotent'], true);
+      assert.equal(claimBody['creditsRemaining'], 5000);
+      assert.equal(delivered.length, 1);
+    } finally {
+      await ctx.cleanup();
+    }
   });
 });

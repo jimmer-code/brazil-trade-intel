@@ -195,3 +195,160 @@ export function parseMianbaoduoWebhookEvent(payload: unknown): BillingEventInput
     currency: 'CNY',
   };
 }
+
+export interface MianbaoduoConfig {
+  devKey?: string;
+  urlKeyStarter?: string;
+  urlKeyPro?: string;
+}
+
+export interface MianbaoduoOrderDetail {
+  orderid: string;
+  state: string;
+  urlkey: string;
+  orderamount: number;
+  payway?: string;
+  ordertime?: number;
+}
+
+const MBD_ORDER_DETAIL_URL = 'https://x.mbd.pub/api/order-detail';
+const MBD_TIMEOUT_MS = 8_000;
+
+export function getUrlKeyForMianbaoduoSku(sku: MianbaoduoSkuCode, config: MianbaoduoConfig): string | null {
+  const raw = sku === 'cn_starter_5k' ? config.urlKeyStarter : config.urlKeyPro;
+  const trimmed = raw?.trim() ?? '';
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function resolveMianbaoduoSkuByUrlKey(urlKey: string | null, config: MianbaoduoConfig): MianbaoduoProductMapping | null {
+  if (!urlKey) return null;
+  const trimmed = urlKey.trim();
+  if (!trimmed) return null;
+  if (config.urlKeyStarter?.trim() && trimmed === config.urlKeyStarter.trim()) {
+    return MIANBAODUO_PRODUCTS.cn_starter_5k;
+  }
+  if (config.urlKeyPro?.trim() && trimmed === config.urlKeyPro.trim()) {
+    return MIANBAODUO_PRODUCTS.cn_pro_25k;
+  }
+  return null;
+}
+
+export function buildMianbaoduoCheckoutUrl(urlKey: string, outOrderId: string): string {
+  return `https://mbd.pub/o/bread/${encodeURIComponent(urlKey.trim())}?out_order_id=${encodeURIComponent(outOrderId.trim())}`;
+}
+
+/**
+ * Verifies a Mianbaoduo order server-to-server via `GET https://x.mbd.pub/api/order-detail`
+ * using the creator's `x-token` Developer Key. Prevents spoofing of unsigned MBD callbacks.
+ */
+export async function fetchMianbaoduoOrderDetail(
+  params: { orderId?: string | null; outOrderId?: string | null; devKey: string },
+  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+): Promise<MianbaoduoOrderDetail> {
+  const devKey = params.devKey.trim();
+  if (!devKey) {
+    throw new MianbaoduoError('mianbaoduo_not_configured', 'MIANBAODUO_DEV_KEY is not configured', 503);
+  }
+
+  const orderId = params.orderId?.trim() || '';
+  const outOrderId = params.outOrderId?.trim() || '';
+  if (!orderId && !outOrderId) {
+    throw new MianbaoduoError('missing_order_id', 'Provide orderId or outOrderId', 400);
+  }
+
+  const query = orderId
+    ? `order_id=${encodeURIComponent(orderId)}`
+    : `out_order_id=${encodeURIComponent(outOrderId)}`;
+
+  const res = await fetchImpl(`${MBD_ORDER_DETAIL_URL}?${query}`, {
+    method: 'GET',
+    headers: {
+      'x-token': devKey,
+      'user-agent': 'BrazilTradeIntel/1.0',
+    },
+    signal: AbortSignal.timeout(MBD_TIMEOUT_MS),
+  });
+
+  if (!res.ok) {
+    throw new MianbaoduoError('mianbaoduo_upstream_error', `Mianbaoduo API HTTP ${res.status}`, 502);
+  }
+
+  const body = (await res.json()) as Record<string, unknown>;
+  const code = Number(body['code']);
+  if (code === 403) {
+    throw new MianbaoduoError('mianbaoduo_auth_failed', 'Mianbaoduo developer key rejected', 502);
+  }
+  if (code !== 200) {
+    throw new MianbaoduoError(
+      'order_not_found',
+      typeof body['error_info'] === 'string' && body['error_info'] ? body['error_info'] : 'Order not found on Mianbaoduo',
+      404,
+    );
+  }
+
+  const result = asRecord(body['result']);
+  if (!result) {
+    throw new MianbaoduoError('order_not_found', 'Empty Mianbaoduo order result', 404);
+  }
+
+  const resolvedOrderId = readString(result['orderid']) ?? orderId;
+  const state = readString(result['state']) ?? '';
+  const urlkey = readString(result['urlkey']) ?? '';
+  const amountYuan = Number(result['orderamount']);
+
+  if (!resolvedOrderId || !state || !urlkey || !Number.isFinite(amountYuan)) {
+    throw new MianbaoduoError('invalid_upstream_order', 'Malformed Mianbaoduo order detail payload', 502);
+  }
+
+  return {
+    orderid: resolvedOrderId,
+    state,
+    urlkey,
+    orderamount: amountYuan,
+    payway: readString(result['payway']) ?? undefined,
+    ordertime: typeof result['ordertime'] === 'number' ? result['ordertime'] : undefined,
+  };
+}
+
+/**
+ * Converts a server-verified Mianbaoduo order detail into the unified idempotent BillingEventInput.
+ */
+export function buildBillingEventFromVerifiedMianbaoduoOrder(
+  detail: MianbaoduoOrderDetail,
+  customerEmail: string,
+  config: MianbaoduoConfig,
+): BillingEventInput {
+  if (detail.state.toLowerCase() !== 'success') {
+    throw new MianbaoduoError('order_not_paid', `Mianbaoduo order is not paid (state=${detail.state})`, 400);
+  }
+
+  const product = resolveMianbaoduoSkuByUrlKey(detail.urlkey, config);
+  if (!product) {
+    throw new MianbaoduoError('unknown_product', `Unrecognized Mianbaoduo urlkey: ${detail.urlkey}`, 400);
+  }
+
+  const normalizedEmail = customerEmail.trim().toLowerCase();
+  if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail) || normalizedEmail.length > 254) {
+    throw new MianbaoduoError('invalid_customer_email', 'Valid customer email is required for key delivery', 400);
+  }
+
+  const paidFen = Math.round(detail.orderamount * 100);
+  const minAcceptedFen = Math.floor(product.priceCnyFen * 0.95);
+  if (paidFen < minAcceptedFen) {
+    throw new MianbaoduoError('amount_mismatch', `Paid amount (${paidFen} fen) is below product price`, 400);
+  }
+
+  return {
+    eventId: `mbd:${detail.orderid}`,
+    eventType: product.eventType,
+    customerEmail: normalizedEmail,
+    planCode: product.planCode,
+    orderId: `mbd:${detail.orderid}`,
+    subscriptionId: product.eventType === 'subscription.paid' ? `mbd_sub:${detail.orderid}` : null,
+    transactionId: `mbd_tx:${detail.orderid}`,
+    amountCents: paidFen,
+    orderAmountCents: paidFen,
+    transactionAmountPaidCents: paidFen,
+    currency: 'CNY',
+  };
+}
