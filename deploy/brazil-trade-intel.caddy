@@ -1,0 +1,32 @@
+# Template only — replace api.braziltradeintel.com before enabling.
+api.braziltradeintel.com {
+    encode zstd gzip
+
+    request_body {
+        max_size 256KB
+    }
+
+    header {
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        X-Frame-Options "DENY"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        -Server
+    }
+
+    reverse_proxy 127.0.0.1:4370 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        health_uri /v1/healthz
+        health_interval 30s
+        health_timeout 5s
+    }
+
+    log {
+        output file /var/log/caddy/brazil-trade-intel.log {
+            roll_size 10MiB
+            roll_keep 5
+        }
+        format json
+    }
+}

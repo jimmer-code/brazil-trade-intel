@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "2025-03-26",
+  "name": "io.github.brazil-trade-intel/brazil-trade-intel",
+  "displayName": "Brazil Trade Intel",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Zero-PII MCP server and REST API for 2026 Brazil cross-border landed cost (Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, 4 marketplace fee cliffs), live BCB PTAX FX, CEP-to-UF routing, MDIC Comex Stat NCM momentum, and ANVISA cosmetics barrier checks.",
+  "categories": ["finance", "ecommerce", "trade", "logistics", "data"],
+  "privacy": {
+    "zeroPii": true,
+    "noProxies": true,
+    "officialPublicSourcesOnly": true
+  },
+  "transports": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.braziltradeintel.com/mcp",
+      "authentication": {
+        "type": "api_key",
+        "header": "Authorization",
+        "scheme": "Bearer"
+      }
+    },
+    {
+      "type": "streamable-http",
+      "provider": "apify-standby",
+      "url": "https://brazil-trade-intel.apify.actor/mcp",
+      "authentication": {
+        "type": "apify_token",
+        "header": "Authorization",
+        "scheme": "Bearer"
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "calculate_brazil_landed_cost",
+      "description": "Deterministic 2026 Brazil landed-cost calculator (Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, and 4 marketplace fee cliffs).",
+      "ppeEvent": "landed-cost-calculation",
+      "priceUsd": 0.004,
+      "credits": 1
+    },
+    {
+      "name": "get_brazil_trade_intel",
+      "description": "Full Brazil trade intelligence: landed cost plus optional CEP-to-UF routing, MDIC Comex Stat NCM trend, and ANVISA cosmetics barrier check.",
+      "ppeEvents": [
+        "landed-cost-calculation",
+        "cep-routing",
+        "comex-trade-trend",
+        "anvisa-compliance-check"
+      ],
+      "priceRangeUsd": [0.004, 0.009],
+      "creditsRange": [1, 5]
+    }
+  ],
+  "pricing": {
+    "apifyPayPerEvent": {
+      "landed-cost-calculation": 0.004,
+      "cep-routing": 0.001,
+      "comex-trade-trend": 0.002,
+      "anvisa-compliance-check": 0.002
+    },
+    "directPlans": [
+      { "code": "starter_credits", "priceUsd": 19, "billing": "one_time", "credits": 5000 },
+      { "code": "pro_monthly", "priceUsd": 49, "billing": "monthly", "credits": 25000 },
+      { "code": "scale_monthly", "priceUsd": 149, "billing": "monthly", "credits": 100000 }
+    ]
+  },
+  "directories": {
+    "officialMcpRegistry": "https://registry.modelcontextprotocol.io",
+    "smithery": "https://smithery.ai",
+    "glama": "https://glama.ai/mcp/servers",
+    "pulseMcp": "https://www.pulsemcp.com",
+    "apifyStore": "https://apify.com/store"
+  }
+}

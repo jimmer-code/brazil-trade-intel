@@ -1,0 +1,132 @@
+{
+  "title": "Brazil Trade Intel Input",
+  "description": "Calculate a single SKU landed cost & marketplace margin, or pass an `items` array for batch runs. All calculations are zero-PII and billed per executed PPE event.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "fobUsd": {
+      "title": "FOB Value (USD)",
+      "type": "number",
+      "description": "Merchandise FOB value in USD (required for single-item runs).",
+      "minimum": 0.01,
+      "maximum": 1000000,
+      "prefill": 32
+    },
+    "freightUsd": {
+      "title": "International Freight (USD)",
+      "type": "number",
+      "description": "International shipping cost in USD.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 500000,
+      "prefill": 8
+    },
+    "insuranceUsd": {
+      "title": "Insurance (USD)",
+      "type": "number",
+      "description": "Cargo insurance cost in USD.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "destinationUf": {
+      "title": "Destination State (UF)",
+      "type": "string",
+      "description": "2-letter Brazilian destination UF code (overridden by CEP when destinationUf is omitted).",
+      "editor": "select",
+      "enum": [
+        "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO",
+        "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
+        "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"
+      ],
+      "default": "SP"
+    },
+    "cep": {
+      "title": "Destination CEP (Optional, +$0.001)",
+      "type": "string",
+      "description": "8-digit Brazilian postal code resolved via BrasilAPI v2 (with ViaCEP fallback).",
+      "editor": "textfield",
+      "pattern": "^\\d{5}-?\\d{3}$"
+    },
+    "originUf": {
+      "title": "Domestic Origin UF (Optional)",
+      "type": "string",
+      "description": "Origin UF for formal import interstate ICMS / DIFAL calculations.",
+      "editor": "select",
+      "enum": [
+        "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO",
+        "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
+        "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"
+      ]
+    },
+    "regime": {
+      "title": "Tax Regime",
+      "type": "string",
+      "description": "Compare 2026 Remessa Conforme (RTS) against formal import, or evaluate one regime.",
+      "editor": "select",
+      "enum": ["compare", "remessa_conforme", "formal_import"],
+      "default": "compare"
+    },
+    "usdBrlRate": {
+      "title": "USD/BRL FX Override (Optional)",
+      "type": "number",
+      "description": "Optional explicit USD/BRL exchange rate. Omit to fetch live BCB PTAX sell rate.",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "channel": {
+      "title": "Marketplace Channel (Optional)",
+      "type": "string",
+      "description": "Filter margin and price-cliff analysis to a specific Brazilian marketplace.",
+      "editor": "select",
+      "enum": ["shopee_br", "mercadolivre", "tiktok_shop_br", "amazon_br"]
+    },
+    "retailPriceBrl": {
+      "title": "Retail Price (BRL, Optional)",
+      "type": "number",
+      "description": "Target retail price in BRL to compute net margin and fee-cliff warnings.",
+      "minimum": 0.01,
+      "maximum": 1000000
+    },
+    "targetMarginPct": {
+      "title": "Target Net Margin % (Optional)",
+      "type": "number",
+      "description": "Desired net profit margin percentage (0-94.9) to back-solve retail price.",
+      "minimum": 0,
+      "maximum": 94.9
+    },
+    "ncmChapter": {
+      "title": "4-Digit NCM Heading (Optional)",
+      "type": "string",
+      "description": "4-digit NCM heading (e.g. 3304) for MDIC Comex Stat China->Brazil trend.",
+      "editor": "textfield",
+      "pattern": "^\\d{4}$"
+    },
+    "productKeyword": {
+      "title": "ANVISA Product Keyword (Optional)",
+      "type": "string",
+      "description": "Cosmetics keyword (e.g. serum) for ANVISA open CSV Grau 1 vs Grau 2 barrier scan.",
+      "editor": "textfield",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "includeComexTrend": {
+      "title": "Include Comex Stat Trend (+$0.002)",
+      "type": "boolean",
+      "description": "Enable MDIC Comex Stat monthly trend lookup when ncmChapter is supplied.",
+      "default": true
+    },
+    "includeAnvisaCheck": {
+      "title": "Include ANVISA Barrier Check (+$0.002)",
+      "type": "boolean",
+      "description": "Enable ANVISA cosmetics barrier lookup when productKeyword is supplied.",
+      "default": true
+    },
+    "items": {
+      "title": "Batch Items Array (Optional)",
+      "type": "array",
+      "description": "Optional list of item objects (each matching the fields above) for batch PPE runs.",
+      "editor": "json"
+    }
+  }
+}

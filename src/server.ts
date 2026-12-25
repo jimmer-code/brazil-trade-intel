@@ -773,13 +773,26 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendJson(res, 200, renderOpenApiSpec(base), { 'cache-control': 'public, max-age=300' });
         } else if (method === 'GET' && path === '/v1/healthz') {
-          sendJson(res, 200, {
-            ok: true,
-            service: 'brazil-trade-intel',
-            version: '0.1.0',
-            uptimeSeconds: Math.round((Date.now() - startedAtMs) / 1000),
-            billing: store.getStats(),
-          });
+          try {
+            const billing = store.getStats();
+            sendJson(res, 200, {
+              ok: true,
+              dbOk: true,
+              service: 'brazil-trade-intel',
+              version: '0.1.0',
+              uptimeSeconds: Math.round((Date.now() - startedAtMs) / 1000),
+              billing,
+            });
+          } catch {
+            sendJson(res, 503, {
+              ok: false,
+              dbOk: false,
+              service: 'brazil-trade-intel',
+              version: '0.1.0',
+              uptimeSeconds: Math.round((Date.now() - startedAtMs) / 1000),
+              error: 'database_unavailable',
+            });
+          }
         } else if (method === 'POST' && path === '/v1/demo/landed-cost') {
           await handleDemo(req, res);
         } else if (method === 'POST' && path === '/v1/landed-cost') {

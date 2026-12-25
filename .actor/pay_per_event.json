@@ -1,0 +1,22 @@
+{
+  "landed-cost-calculation": {
+    "eventTitle": "Landed-Cost & Tax Calculation",
+    "eventDescription": "Core 2026 Brazil landed-cost evaluation (Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, BCB FX, and 4 marketplace fee cliffs).",
+    "eventPriceUsd": 0.004
+  },
+  "cep-routing": {
+    "eventTitle": "CEP-to-UF Routing Lookup",
+    "eventDescription": "Resolves an 8-digit Brazilian CEP to destination UF, municipality, and IBGE code via BrasilAPI v2 with ViaCEP fallback.",
+    "eventPriceUsd": 0.001
+  },
+  "comex-trade-trend": {
+    "eventTitle": "MDIC Comex Stat NCM Trend",
+    "eventDescription": "Official MDIC Comex Stat monthly China-to-Brazil import momentum (FOB USD, MoM, YoY) for a 4-digit NCM heading.",
+    "eventPriceUsd": 0.002
+  },
+  "anvisa-compliance-check": {
+    "eventTitle": "ANVISA Cosmetics Barrier Check",
+    "eventDescription": "Scans official ANVISA open CSV metadata to detect Grau 1 notification vs. Grau 2 registration barriers.",
+    "eventPriceUsd": 0.002
+  }
+}

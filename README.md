@@ -1,0 +1,46 @@
+# Brazil Trade Intel
+
+Zero-PII, zero-proxy, zero-dependency standalone Node 24 TypeScript engine for **2026 Brazil cross-border landed-cost calculation, tax comparison, FX, CEP routing, NCM trade momentum, and ANVISA cosmetics barrier checks**.
+
+## Features
+
+- **2026 Tax Engine (`src/tax-engine.ts`)**: Remessa Conforme (RTS) vs. formal import cascading tax (`II`, `IPI`, `PIS/COFINS`, Siscomex, ICMS *por dentro*) across all **27 Brazilian UFs** (including PA 19% effective 2026-01-01).
+- **4 Marketplace Fee Cliffs**: Shopee BR, Mercado Livre, TikTok Shop BR, and Amazon BR margin analysis, break-even pricing, and fee-tier jump alerts.
+- **Official Zero-PII Connectors (`src/connectors/`)**: BCB SGS PTAX + Frankfurter CNY/BRL cross-rate, BrasilAPI v2 / ViaCEP postal routing, MDIC Comex Stat NCM momentum, and ANVISA open CSV barrier scan.
+- **Standalone HTTP + MCP Server (`src/server.ts`)**: Landing page, `/llms.txt`, `/openapi.json`, `/v1/healthz`, rate-limited `/v1/demo/landed-cost`, authenticated `/v1/landed-cost`, Streamable JSON-RPC 2.0 `/mcp`, and idempotent Creem.io billing webhooks.
+- **Apify Store PPE Actor & Standby MCP (`src/apify-main.ts`, `.actor/`)**: Itemized Pay-Per-Event charging (`$0.004` core, `+$0.001` CEP, `+$0.002` Comex Stat, `+$0.002` ANVISA) with zero runtime dependencies in this repository (`apify` is installed at Docker build time).
+- **Monitoring & Distribution Kit**: Zero-PII `ntfy` health monitor (`scripts/monitor.ts`), MCP registry manifest (`mcp-manifest.json`), and daily zero-URL X chart generator (`scripts/generate-daily-signal.ts`).
+
+## Requirements
+
+- Node.js `>= 24.0.0` (uses native TypeScript stripping, `node:test`, and `node:sqlite`)
+- Zero third-party runtime dependencies
+
+## Quick Start
+
+```bash
+# Run the full 6-gate verification suite
+npm run check
+
+# Individual scripts
+npm run typecheck      # tsc --noEmit
+npm test               # unit & integration tests (node --test)
+npm run verify:e2e     # full Creem webhook + REST + MCP sandbox E2E
+npm run verify:apify   # batch & Standby MCP PPE simulation
+npm run monitor:dry    # self-test health monitor (dry-run, no outbound alerts)
+npm run signal:sample  # generate offline X post JSON + 1200x675 SVG card
+
+# Start standalone server locally
+PORT=4370 npm start
+```
+
+## Documentation
+
+- [Distribution & Growth Kit](docs/DISTRIBUTION-KIT.md) — Apify Store copy, MCP directory URLs, and X daily signal cadence.
+- [KYC & Go-Live Checklist (中文)](docs/KYC-AND-GOLIVE.md) — 10-minute personal KYC, Creem sandbox setup, hardened deploy templates, and unit economics.
+- [MCP Registry Manifest](mcp-manifest.json)
+- [Environment Template](.env.example)
+
+## License
+
+MIT

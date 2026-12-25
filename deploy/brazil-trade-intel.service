@@ -1,0 +1,35 @@
+[Unit]
+Description=Brazil Trade Intel HTTP & MCP API Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=brazil-trade-intel
+WorkingDirectory=/opt/brazil-trade-intel
+EnvironmentFile=/etc/brazil-trade-intel/env
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=4370
+Environment=BILLING_DB_PATH=/var/lib/brazil-trade-intel/billing.sqlite
+ExecStart=/usr/bin/env node src/server-main.ts
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

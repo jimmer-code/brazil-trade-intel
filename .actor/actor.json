@@ -1,0 +1,15 @@
+{
+  "actorSpecification": 1,
+  "name": "brazil-trade-intel",
+  "title": "Brazil Trade Intel — Landed Cost, Tax & MCP",
+  "description": "Zero-PII Brazil cross-border landed-cost calculator (2026 Remessa Conforme vs. formal import, 27-UF ICMS/DIFAL, 4 marketplace fee cliffs), live BCB PTAX FX, CEP-to-UF routing, MDIC Comex Stat NCM momentum, and ANVISA cosmetics barrier checks. Supports batch PPE runs and Standby MCP mode.",
+  "version": "0.1",
+  "buildTag": "latest",
+  "usesStandbyMode": true,
+  "input": "./input_schema.json",
+  "dockerfile": "../Dockerfile",
+  "defaultRunOptions": {
+    "memoryMbytes": 512,
+    "timeoutSecs": 300
+  }
+}

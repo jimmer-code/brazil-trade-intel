@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Brazil Trade Intel monitor every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Unit=brazil-trade-intel-monitor.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target
