@@ -28,5 +28,9 @@ npm run check
 - `src/apify-main.ts`：Apify PPE Actor 与 Standby MCP 入口
 - `scripts/monitor.ts`：5 分钟巡检与零 PII `ntfy` 告警脚本
 - `scripts/generate-daily-signal.ts`：每日零 URL 推文 + 1200×675 SVG 信号卡生成器
-- `deploy/`：加固版 systemd + Caddy + monitor timer 模板（默认未部署）
+- `deploy/`：加固版 systemd + Caddy + monitor timer 与一键部署脚本 `deploy/deploy.sh`
 - `docs/KYC-AND-GOLIVE.md`：10 分钟个人 KYC、上线步骤与盈亏测算表
+
+## 运维登记
+
+线上 https://br.acity.me，首尔 `tencent`（`43.131.233.151`），`brazil-trade-intel.service`（独立 `/opt/node24/bin/node`）与 `brazil-trade-intel-monitor.timer`，端口 4370。登记在 `~/ops-hub/portfolio.yaml` 的 `brazil-trade-intel`。
