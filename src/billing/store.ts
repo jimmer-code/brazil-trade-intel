@@ -1,0 +1,619 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { resolvePlan, type PlanCode, type PlanDefinition } from './plans.ts';
+
+export type ApiKeyStatus = 'active' | 'revoked';
+export type DeliveryStatus = 'pending' | 'delivered' | 'dry_run' | 'failed';
+
+export class BillingError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'BillingError';
+    this.code = code;
+  }
+}
+
+export interface BillingEventInput {
+  eventId: string;
+  eventType: string;
+  customerEmail?: string | null;
+  planCode?: string | null;
+  productId?: string | null;
+  orderId?: string | null;
+  subscriptionId?: string | null;
+  amountCents?: number | null;
+  currency?: string | null;
+}
+
+export interface ProcessBillingEventResult {
+  ok: true;
+  idempotent: boolean;
+  eventId: string;
+  eventType: string;
+  action: 'minted' | 'topped_up' | 'revoked' | 'ignored' | 'duplicate';
+  planCode: PlanCode | null;
+  keyPrefix: string | null;
+  creditsRemaining: number | null;
+  creditsGranted: number | null;
+  /** Returned ONLY once on key creation for immediate out-of-band delivery. Never stored in SQLite. */
+  apiKey?: string;
+  customerEmail?: string | null;
+}
+
+export type ConsumeCreditsResult =
+  | { ok: true; creditsRemaining: number; keyPrefix: string; planCode: PlanCode }
+  | { ok: false; reason: 'invalid_key' }
+  | { ok: false; reason: 'revoked'; keyPrefix: string }
+  | { ok: false; reason: 'insufficient_credits'; creditsRemaining: number; keyPrefix: string };
+
+export type InspectApiKeyResult =
+  | { ok: true; status: 'active'; creditsRemaining: number; keyPrefix: string; planCode: PlanCode }
+  | { ok: false; reason: 'invalid_key' }
+  | { ok: false; reason: 'revoked'; keyPrefix: string };
+
+export interface BillingStats {
+  activeKeys: number;
+  revokedKeys: number;
+  totalWebhookEvents: number;
+  totalCreditsGranted: number;
+  totalCreditsConsumed: number;
+  pendingDeliveries: number;
+  dbSizeBytes: number;
+}
+
+export interface BillingStoreOptions {
+  dbPath: string;
+  env?: NodeJS.ProcessEnv;
+  now?: () => Date;
+}
+
+interface ExistingWebhookRow {
+  event_id: string;
+  event_type: string;
+  plan_code: string | null;
+  creem_order_id: string | null;
+  creem_subscription_id: string | null;
+  outcome: string;
+}
+
+interface ApiKeyRow {
+  id: number;
+  key_hash: string;
+  key_prefix: string;
+  customer_email: string;
+  plan_code: string;
+  credits_remaining: number;
+  credits_granted: number;
+  status: ApiKeyStatus;
+  creem_order_id: string | null;
+  creem_subscription_id: string | null;
+}
+
+export function hashApiKey(rawKey: string): string {
+  return createHash('sha256').update(rawKey, 'utf8').digest('hex');
+}
+
+export function deriveKeyPrefix(rawKey: string): string {
+  return rawKey.slice(0, 17);
+}
+
+export function maskApiKey(rawKeyOrPrefix: string): string {
+  const prefix = rawKeyOrPrefix.length > 17 ? rawKeyOrPrefix.slice(0, 17) : rawKeyOrPrefix;
+  return `${prefix}...`;
+}
+
+export function mintApiKey(): { rawKey: string; keyHash: string; keyPrefix: string } {
+  const rawKey = `bti_live_${randomBytes(16).toString('hex')}`;
+  return {
+    rawKey,
+    keyHash: hashApiKey(rawKey),
+    keyPrefix: deriveKeyPrefix(rawKey),
+  };
+}
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS webhook_events (
+  event_id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  plan_code TEXT,
+  creem_order_id TEXT,
+  creem_subscription_id TEXT,
+  amount_cents INTEGER,
+  currency TEXT,
+  outcome TEXT NOT NULL,
+  key_prefix TEXT,
+  received_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key_hash TEXT NOT NULL UNIQUE,
+  key_prefix TEXT NOT NULL,
+  customer_email TEXT NOT NULL,
+  plan_code TEXT NOT NULL,
+  credits_remaining INTEGER NOT NULL CHECK (credits_remaining >= 0),
+  credits_granted INTEGER NOT NULL CHECK (credits_granted >= 0),
+  status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+  creem_order_id TEXT,
+  creem_subscription_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_keys_order_id ON api_keys(creem_order_id) WHERE creem_order_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_api_keys_subscription_id ON api_keys(creem_subscription_id) WHERE creem_subscription_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  api_key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE RESTRICT,
+  delta INTEGER NOT NULL,
+  balance_after INTEGER NOT NULL CHECK (balance_after >= 0),
+  reason TEXT NOT NULL,
+  ref_id TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_key_id ON credit_ledger(api_key_id);
+
+CREATE TABLE IF NOT EXISTS delivery_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL UNIQUE REFERENCES webhook_events(event_id) ON DELETE RESTRICT,
+  api_key_id INTEGER REFERENCES api_keys(id) ON DELETE RESTRICT,
+  key_prefix TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'delivered', 'dry_run', 'failed')),
+  provider TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  delivered_at TEXT
+);
+`;
+
+export interface BillingStore {
+  processBillingEvent(event: BillingEventInput): ProcessBillingEventResult;
+  updateDeliveryStatus(
+    eventId: string,
+    update: { status: DeliveryStatus; provider: string | null; lastError?: string | null },
+  ): void;
+  inspectApiKey(rawKey: string | undefined | null): InspectApiKeyResult;
+  consumeCredits(rawKey: string | undefined | null, amount: number, refId?: string): ConsumeCreditsResult;
+  getStats(): BillingStats;
+  close(): void;
+}
+
+export function createBillingStore(options: BillingStoreOptions): BillingStore {
+  const { dbPath } = options;
+  const env = options.env ?? process.env;
+  const now = options.now ?? (() => new Date());
+
+  if (dbPath !== ':memory:') {
+    mkdirSync(dirname(dbPath), { recursive: true });
+  }
+
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA_SQL);
+
+  const selectEventStmt = db.prepare(
+    'SELECT event_id, event_type, plan_code, creem_order_id, creem_subscription_id, outcome, key_prefix FROM webhook_events WHERE event_id = ?',
+  );
+  const insertEventStmt = db.prepare(`
+    INSERT INTO webhook_events (
+      event_id, event_type, plan_code, creem_order_id, creem_subscription_id,
+      amount_cents, currency, outcome, key_prefix, received_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertKeyStmt = db.prepare(`
+    INSERT INTO api_keys (
+      key_hash, key_prefix, customer_email, plan_code, credits_remaining,
+      credits_granted, status, creem_order_id, creem_subscription_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+  `);
+  const selectKeyByHashStmt = db.prepare('SELECT * FROM api_keys WHERE key_hash = ?');
+  const selectActiveKeyBySubStmt = db.prepare(
+    "SELECT * FROM api_keys WHERE creem_subscription_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+  );
+  const topUpKeyStmt = db.prepare(`
+    UPDATE api_keys
+    SET credits_remaining = ?, credits_granted = ?, plan_code = ?, updated_at = ?
+    WHERE id = ?
+  `);
+  const decrementKeyStmt = db.prepare(`
+    UPDATE api_keys
+    SET credits_remaining = ?, updated_at = ?
+    WHERE id = ?
+  `);
+  const revokeKeyStmt = db.prepare(`
+    UPDATE api_keys
+    SET status = 'revoked', credits_remaining = 0, updated_at = ?, revoked_at = ?
+    WHERE id = ?
+  `);
+  const insertLedgerStmt = db.prepare(`
+    INSERT INTO credit_ledger (api_key_id, delta, balance_after, reason, ref_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  const insertOutboxStmt = db.prepare(`
+    INSERT INTO delivery_outbox (event_id, api_key_id, key_prefix, status, provider, attempts, last_error, created_at)
+    VALUES (?, ?, ?, 'pending', NULL, 0, NULL, ?)
+  `);
+  const updateOutboxStmt = db.prepare(`
+    UPDATE delivery_outbox
+    SET status = ?, provider = ?, attempts = attempts + 1, last_error = ?, delivered_at = ?
+    WHERE event_id = ?
+  `);
+
+  function runInImmediateTx<T>(fn: () => T): T {
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      const result = fn();
+      db.exec('COMMIT;');
+      return result;
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK;');
+      } catch {
+        // Ignore rollback failure when SQLite already rolled back.
+      }
+      throw err;
+    }
+  }
+
+  function requirePlan(event: BillingEventInput): PlanDefinition {
+    const plan = resolvePlan(
+      { planCode: event.planCode ?? null, productId: event.productId ?? null },
+      env,
+    );
+    if (!plan) {
+      throw new BillingError(
+        'unknown_plan',
+        `Unable to resolve billing plan for event ${event.eventId} (planCode=${event.planCode ?? 'none'}, productId=${event.productId ?? 'none'})`,
+      );
+    }
+    return plan;
+  }
+
+  function mintKeyForEvent(event: BillingEventInput, plan: PlanDefinition, ts: string): ProcessBillingEventResult {
+    const email = (event.customerEmail ?? '').trim().toLowerCase();
+    if (!email) {
+      throw new BillingError('missing_customer_email', `Customer email is required for ${event.eventType}`);
+    }
+
+    const minted = mintApiKey();
+    const keyResult = insertKeyStmt.run(
+      minted.keyHash,
+      minted.keyPrefix,
+      email,
+      plan.code,
+      plan.credits,
+      plan.credits,
+      event.orderId ?? null,
+      event.subscriptionId ?? null,
+      ts,
+      ts,
+    );
+    const keyId = Number(keyResult.lastInsertRowid);
+
+    insertEventStmt.run(
+      event.eventId,
+      event.eventType,
+      plan.code,
+      event.orderId ?? null,
+      event.subscriptionId ?? null,
+      event.amountCents ?? null,
+      event.currency ?? null,
+      'minted',
+      minted.keyPrefix,
+      ts,
+    );
+
+    insertLedgerStmt.run(keyId, plan.credits, plan.credits, event.eventType, event.eventId, ts);
+    insertOutboxStmt.run(event.eventId, keyId, minted.keyPrefix, ts);
+
+    return {
+      ok: true,
+      idempotent: false,
+      eventId: event.eventId,
+      eventType: event.eventType,
+      action: 'minted',
+      planCode: plan.code,
+      keyPrefix: minted.keyPrefix,
+      creditsRemaining: plan.credits,
+      creditsGranted: plan.credits,
+      apiKey: minted.rawKey,
+      customerEmail: email,
+    };
+  }
+
+  function findKeysToRevoke(orderId: string | null, subscriptionId: string | null): ApiKeyRow[] {
+    if (orderId && subscriptionId) {
+      return db
+        .prepare('SELECT * FROM api_keys WHERE creem_order_id = ? OR creem_subscription_id = ?')
+        .all(orderId, subscriptionId) as unknown as ApiKeyRow[];
+    }
+    if (orderId) {
+      return db
+        .prepare('SELECT * FROM api_keys WHERE creem_order_id = ?')
+        .all(orderId) as unknown as ApiKeyRow[];
+    }
+    if (subscriptionId) {
+      return db
+        .prepare('SELECT * FROM api_keys WHERE creem_subscription_id = ?')
+        .all(subscriptionId) as unknown as ApiKeyRow[];
+    }
+    return [];
+  }
+
+  function processBillingEvent(event: BillingEventInput): ProcessBillingEventResult {
+    const eventId = event.eventId?.trim();
+    if (!eventId) {
+      throw new BillingError('missing_event_id', 'eventId is required');
+    }
+    const eventType = event.eventType?.trim();
+    if (!eventType) {
+      throw new BillingError('missing_event_type', 'eventType is required');
+    }
+
+    return runInImmediateTx(() => {
+      const existing = selectEventStmt.get(eventId) as (ExistingWebhookRow & { key_prefix: string | null }) | undefined;
+      if (existing) {
+        let creditsRemaining: number | null = null;
+        if (existing.key_prefix) {
+          const keyRow = db
+            .prepare('SELECT credits_remaining FROM api_keys WHERE key_prefix = ? ORDER BY id DESC LIMIT 1')
+            .get(existing.key_prefix) as { credits_remaining: number } | undefined;
+          creditsRemaining = keyRow ? Number(keyRow.credits_remaining) : null;
+        }
+        return {
+          ok: true,
+          idempotent: true,
+          eventId,
+          eventType: existing.event_type,
+          action: 'duplicate',
+          planCode: (existing.plan_code as PlanCode | null) ?? null,
+          keyPrefix: existing.key_prefix ?? null,
+          creditsRemaining,
+          creditsGranted: null,
+        };
+      }
+
+      const ts = now().toISOString();
+
+      if (eventType === 'checkout.completed') {
+        const plan = requirePlan(event);
+        return mintKeyForEvent(event, plan, ts);
+      }
+
+      if (eventType === 'subscription.active' || eventType === 'subscription.paid') {
+        const plan = requirePlan(event);
+        const subId = event.subscriptionId?.trim() || null;
+        const existingKey = subId
+          ? (selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined)
+          : undefined;
+
+        if (existingKey) {
+          const newRemaining = existingKey.credits_remaining + plan.credits;
+          const newGranted = existingKey.credits_granted + plan.credits;
+          topUpKeyStmt.run(newRemaining, newGranted, plan.code, ts, existingKey.id);
+          insertEventStmt.run(
+            eventId,
+            eventType,
+            plan.code,
+            event.orderId ?? null,
+            subId,
+            event.amountCents ?? null,
+            event.currency ?? null,
+            'topped_up',
+            existingKey.key_prefix,
+            ts,
+          );
+          insertLedgerStmt.run(existingKey.id, plan.credits, newRemaining, eventType, eventId, ts);
+
+          return {
+            ok: true,
+            idempotent: false,
+            eventId,
+            eventType,
+            action: 'topped_up',
+            planCode: plan.code,
+            keyPrefix: existingKey.key_prefix,
+            creditsRemaining: newRemaining,
+            creditsGranted: plan.credits,
+          };
+        }
+
+        return mintKeyForEvent(event, plan, ts);
+      }
+
+      if (eventType === 'subscription.canceled' || eventType === 'refund.created') {
+        const orderId = event.orderId?.trim() || null;
+        const subId = event.subscriptionId?.trim() || null;
+        const targets = findKeysToRevoke(orderId, subId);
+
+        let revokedPrefix: string | null = null;
+        let revokedPlan: PlanCode | null = null;
+        let revokedCount = 0;
+
+        for (const row of targets) {
+          revokedPrefix = revokedPrefix ?? row.key_prefix;
+          revokedPlan = revokedPlan ?? (row.plan_code as PlanCode);
+          if (row.status === 'active') {
+            const delta = -row.credits_remaining;
+            revokeKeyStmt.run(ts, ts, row.id);
+            insertLedgerStmt.run(row.id, delta, 0, eventType, eventId, ts);
+            revokedCount++;
+          }
+        }
+
+        insertEventStmt.run(
+          eventId,
+          eventType,
+          revokedPlan,
+          orderId,
+          subId,
+          event.amountCents ?? null,
+          event.currency ?? null,
+          revokedCount > 0 ? 'revoked' : 'ignored',
+          revokedPrefix,
+          ts,
+        );
+
+        return {
+          ok: true,
+          idempotent: false,
+          eventId,
+          eventType,
+          action: revokedCount > 0 ? 'revoked' : 'ignored',
+          planCode: revokedPlan,
+          keyPrefix: revokedPrefix,
+          creditsRemaining: revokedPrefix ? 0 : null,
+          creditsGranted: null,
+        };
+      }
+
+      insertEventStmt.run(
+        eventId,
+        eventType,
+        event.planCode ?? null,
+        event.orderId ?? null,
+        event.subscriptionId ?? null,
+        event.amountCents ?? null,
+        event.currency ?? null,
+        'ignored',
+        null,
+        ts,
+      );
+      return {
+        ok: true,
+        idempotent: false,
+        eventId,
+        eventType,
+        action: 'ignored',
+        planCode: null,
+        keyPrefix: null,
+        creditsRemaining: null,
+        creditsGranted: null,
+      };
+    });
+  }
+
+  function updateDeliveryStatus(
+    eventId: string,
+    update: { status: DeliveryStatus; provider: string | null; lastError?: string | null },
+  ): void {
+    const deliveredAt = update.status === 'delivered' ? now().toISOString() : null;
+    updateOutboxStmt.run(
+      update.status,
+      update.provider,
+      update.lastError ?? null,
+      deliveredAt,
+      eventId,
+    );
+  }
+
+  function inspectApiKey(rawKey: string | undefined | null): InspectApiKeyResult {
+    if (!rawKey || typeof rawKey !== 'string' || rawKey.trim().length === 0) {
+      return { ok: false, reason: 'invalid_key' };
+    }
+    const keyHash = hashApiKey(rawKey.trim());
+    const row = selectKeyByHashStmt.get(keyHash) as ApiKeyRow | undefined;
+    if (!row) return { ok: false, reason: 'invalid_key' };
+    if (row.status !== 'active') return { ok: false, reason: 'revoked', keyPrefix: row.key_prefix };
+    return {
+      ok: true,
+      status: 'active',
+      creditsRemaining: Number(row.credits_remaining),
+      keyPrefix: row.key_prefix,
+      planCode: row.plan_code as PlanCode,
+    };
+  }
+
+  function consumeCredits(
+    rawKey: string | undefined | null,
+    amount: number,
+    refId?: string,
+  ): ConsumeCreditsResult {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new BillingError('invalid_amount', `Credit debit amount must be a positive integer, got ${amount}`);
+    }
+    if (!rawKey || typeof rawKey !== 'string' || rawKey.trim().length === 0) {
+      return { ok: false, reason: 'invalid_key' };
+    }
+    const keyHash = hashApiKey(rawKey.trim());
+
+    return runInImmediateTx(() => {
+      const row = selectKeyByHashStmt.get(keyHash) as ApiKeyRow | undefined;
+      if (!row) {
+        return { ok: false, reason: 'invalid_key' };
+      }
+      if (row.status !== 'active') {
+        return { ok: false, reason: 'revoked', keyPrefix: row.key_prefix };
+      }
+      if (row.credits_remaining < amount) {
+        return {
+          ok: false,
+          reason: 'insufficient_credits',
+          creditsRemaining: Number(row.credits_remaining),
+          keyPrefix: row.key_prefix,
+        };
+      }
+
+      const nextBalance = row.credits_remaining - amount;
+      const ts = now().toISOString();
+      decrementKeyStmt.run(nextBalance, ts, row.id);
+      insertLedgerStmt.run(row.id, -amount, nextBalance, 'api_usage', refId ?? null, ts);
+
+      return {
+        ok: true,
+        creditsRemaining: nextBalance,
+        keyPrefix: row.key_prefix,
+        planCode: row.plan_code as PlanCode,
+      };
+    });
+  }
+
+  function getStats(): BillingStats {
+    const activeRow = db.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE status = 'active'").get() as { count: number };
+    const revokedRow = db.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE status = 'revoked'").get() as { count: number };
+    const eventRow = db.prepare('SELECT COUNT(*) AS count FROM webhook_events').get() as { count: number };
+    const grantedRow = db.prepare('SELECT COALESCE(SUM(delta), 0) AS total FROM credit_ledger WHERE delta > 0').get() as { total: number };
+    const consumedRow = db.prepare("SELECT COALESCE(SUM(-delta), 0) AS total FROM credit_ledger WHERE reason = 'api_usage'").get() as { total: number };
+    const pendingRow = db.prepare("SELECT COUNT(*) AS count FROM delivery_outbox WHERE status = 'pending'").get() as { count: number };
+
+    let dbSizeBytes = 0;
+    if (dbPath !== ':memory:') {
+      try {
+        dbSizeBytes = statSync(dbPath).size;
+      } catch {
+        dbSizeBytes = 0;
+      }
+    }
+
+    return {
+      activeKeys: Number(activeRow.count),
+      revokedKeys: Number(revokedRow.count),
+      totalWebhookEvents: Number(eventRow.count),
+      totalCreditsGranted: Number(grantedRow.total),
+      totalCreditsConsumed: Number(consumedRow.total),
+      pendingDeliveries: Number(pendingRow.count),
+      dbSizeBytes,
+    };
+  }
+
+  return {
+    processBillingEvent,
+    updateDeliveryStatus,
+    inspectApiKey,
+    consumeCredits,
+    getStats,
+    close() {
+      db.close();
+    },
+  };
+}
