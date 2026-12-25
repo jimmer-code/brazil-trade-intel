@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2025-03-26",
-  "name": "io.github.brazil-trade-intel/brazil-trade-intel",
+  "name": "io.github.jimmer-code/brazil-trade-intel",
   "displayName": "Brazil Trade Intel",
   "version": "0.1.0",
   "license": "MIT",
@@ -14,7 +14,7 @@
   "transports": [
     {
       "type": "streamable-http",
-      "url": "https://api.braziltradeintel.com/mcp",
+      "url": "https://br.acity.me/mcp",
       "authentication": {
         "type": "api_key",
         "header": "Authorization",
@@ -24,7 +24,7 @@
     {
       "type": "streamable-http",
       "provider": "apify-standby",
-      "url": "https://brazil-trade-intel.apify.actor/mcp",
+      "url": "https://jimmer-intel--brazil-trade-intel.apify.actor/mcp",
       "authentication": {
         "type": "apify_token",
         "header": "Authorization",

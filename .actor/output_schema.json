@@ -1,0 +1,13 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Brazil Trade Intel Output",
+  "description": "Structured 2026 Brazil cross-border landed-cost, tax, FX, CEP routing, Comex Stat, and ANVISA compliance results stored in the default dataset.",
+  "properties": {
+    "results": {
+      "type": "string",
+      "title": "Evaluated SKU Results",
+      "description": "Default dataset containing one JSON record per evaluated SKU with landed cost, 27-UF ICMS/DIFAL, marketplace net margin cliffs, FX snapshot, and optional CEP/Comex/ANVISA intelligence.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    }
+  }
+}

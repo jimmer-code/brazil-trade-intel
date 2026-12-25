@@ -1,0 +1,34 @@
+{
+  "actorSpecification": 1,
+  "fields": {},
+  "views": {
+    "overview": {
+      "title": "Landed Cost & Compliance Overview",
+      "transformation": {
+        "fields": [
+          "request.destinationUf",
+          "request.fobUsd",
+          "landedCost.recommendedRegime",
+          "landedCost.activeLandedCostUsd",
+          "landedCost.activeLandedCostBrl",
+          "fx.usdBrlRate",
+          "billableEvents",
+          "ppeBilling.totalUsd"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "request.destinationUf": { "label": "UF", "format": "text" },
+          "request.fobUsd": { "label": "FOB (USD)", "format": "number" },
+          "landedCost.recommendedRegime": { "label": "Recommended Regime", "format": "text" },
+          "landedCost.activeLandedCostUsd": { "label": "Landed Cost (USD)", "format": "number" },
+          "landedCost.activeLandedCostBrl": { "label": "Landed Cost (BRL)", "format": "number" },
+          "fx.usdBrlRate": { "label": "BCB PTAX", "format": "number" },
+          "billableEvents": { "label": "Billable Events", "format": "number" },
+          "ppeBilling.totalUsd": { "label": "PPE Charge (USD)", "format": "number" }
+        }
+      }
+    }
+  }
+}
