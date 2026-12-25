@@ -1,5 +1,4 @@
-# Template only — replace api.braziltradeintel.com before enabling.
-api.braziltradeintel.com {
+br.acity.me {
     encode zstd gzip
 
     request_body {
@@ -23,7 +22,7 @@ api.braziltradeintel.com {
     }
 
     log {
-        output file /var/log/caddy/brazil-trade-intel.log {
+        output file /var/log/caddy/brazil-trade-intel.access.log {
             roll_size 10MiB
             roll_keep 5
         }

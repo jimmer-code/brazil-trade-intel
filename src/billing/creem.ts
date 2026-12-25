@@ -20,6 +20,17 @@ export interface CreateCreemCheckoutInput {
   productId: string;
   email: string;
   successUrl: string;
+  affiliateRef?: string;
+}
+
+const AFFILIATE_REF_RE = /^[a-zA-Z0-9._-]{1,64}$/;
+
+export function sanitizeAffiliateRef(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const cleaned = trimmed.slice(0, 64);
+  return AFFILIATE_REF_RE.test(cleaned) ? cleaned : undefined;
 }
 
 export interface CreateCreemCheckoutResult {
@@ -87,6 +98,12 @@ export async function createCreemCheckout(
 
   const baseUrl = resolveCreemBaseUrl(config);
   const mode = resolveCreemMode(config);
+  const affiliateRef = sanitizeAffiliateRef(input.affiliateRef);
+  const metadata: Record<string, string> = { plan_code: input.planCode };
+  if (affiliateRef) {
+    metadata['affiliate_ref'] = affiliateRef;
+  }
+
   const response = await fetchImpl(`${baseUrl}/checkouts`, {
     method: 'POST',
     headers: {
@@ -97,7 +114,7 @@ export async function createCreemCheckout(
       product_id: input.productId,
       success_url: input.successUrl,
       customer: { email: input.email },
-      metadata: { plan_code: input.planCode },
+      metadata,
     }),
   });
 
@@ -225,6 +242,11 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
     readInteger(obj['refund_amount']) ??
     (eventType === 'refund.created' ? readInteger(obj['amount']) : null);
 
+  const refundId =
+    eventType === 'refund.created'
+      ? (readString(obj['refund_id']) ?? readString(root['refund_id']) ?? (obj !== root ? readString(obj['id']) : null))
+      : null;
+
   const amountCents = orderAmountCents ?? refundAmountCents;
 
   const currencyRaw =
@@ -242,6 +264,7 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
     orderId,
     subscriptionId,
     transactionId,
+    refundId,
     amountCents,
     orderAmountCents,
     transactionAmountPaidCents,

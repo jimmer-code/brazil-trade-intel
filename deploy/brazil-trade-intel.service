@@ -15,7 +15,7 @@ Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=4370
 Environment=BILLING_DB_PATH=/var/lib/brazil-trade-intel/billing.sqlite
-ExecStart=/usr/bin/env node src/server-main.ts
+ExecStart=/opt/node24/bin/node src/server-main.ts
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15

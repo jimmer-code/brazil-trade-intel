@@ -17,6 +17,7 @@ const app = createAppServer({
     env: process.env['CREEM_ENV'],
   },
   creemWebhookSecret: process.env['CREEM_WEBHOOK_SECRET'],
+  mianbaoduoWebhookSecret: process.env['MIANBAODUO_WEBHOOK_SECRET'],
   delivery: {
     resendApiKey: process.env['RESEND_API_KEY'],
     resendFrom: process.env['RESEND_FROM'],

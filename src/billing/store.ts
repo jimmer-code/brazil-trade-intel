@@ -28,6 +28,7 @@ export interface BillingEventInput {
   orderId?: string | null;
   subscriptionId?: string | null;
   transactionId?: string | null;
+  refundId?: string | null;
   amountCents?: number | null;
   orderAmountCents?: number | null;
   transactionAmountPaidCents?: number | null;
@@ -91,6 +92,13 @@ export interface BillingStats {
   totalCreditsConsumed: number;
   pendingDeliveries: number;
   dbSizeBytes: number;
+}
+
+export interface SheetsQuotaResult {
+  allowed: boolean;
+  callsUsed: number;
+  limit: number;
+  monthKey: string;
 }
 
 export interface BillingStoreOptions {
@@ -232,6 +240,20 @@ CREATE TABLE IF NOT EXISTS delivery_outbox (
   created_at TEXT NOT NULL,
   delivered_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS processed_refunds (
+  refund_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  order_id TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sheets_free_quota (
+  email_hash TEXT NOT NULL,
+  month_key TEXT NOT NULL,
+  calls_used INTEGER NOT NULL CHECK (calls_used >= 0),
+  PRIMARY KEY (email_hash, month_key)
+);
 `;
 
 export interface BillingStore {
@@ -243,6 +265,7 @@ export interface BillingStore {
   ): void;
   inspectApiKey(rawKey: string | undefined | null): InspectApiKeyResult;
   consumeCredits(rawKey: string | undefined | null, amount: number, refId?: string): ConsumeCreditsResult;
+  consumeSheetsFreeQuota(email: string, monthlyLimit?: number): SheetsQuotaResult;
   reissueKeyByOrderId(orderId: string): ReissueKeyResult;
   ping(): boolean;
   getStats(): BillingStats;
@@ -365,6 +388,26 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     UPDATE delivery_outbox
     SET status = ?, provider = ?, attempts = attempts + 1, last_error = ?, delivered_at = ?
     WHERE event_id = ?
+  `);
+  const resolveOutboxForApiKeyStmt = db.prepare(`
+    UPDATE delivery_outbox
+    SET status = 'delivered', provider = ?, last_error = ?, delivered_at = ?
+    WHERE api_key_id = ? AND status IN ('pending', 'failed')
+  `);
+  const selectProcessedRefundStmt = db.prepare(
+    'SELECT refund_id, event_id, order_id, created_at FROM processed_refunds WHERE refund_id = ?',
+  );
+  const insertProcessedRefundStmt = db.prepare(`
+    INSERT OR IGNORE INTO processed_refunds (refund_id, event_id, order_id, created_at)
+    VALUES (?, ?, ?, ?)
+  `);
+  const selectSheetsQuotaStmt = db.prepare(
+    'SELECT calls_used FROM sheets_free_quota WHERE email_hash = ? AND month_key = ?',
+  );
+  const upsertSheetsQuotaStmt = db.prepare(`
+    INSERT INTO sheets_free_quota (email_hash, month_key, calls_used)
+    VALUES (?, ?, 1)
+    ON CONFLICT (email_hash, month_key) DO UPDATE SET calls_used = calls_used + 1
   `);
 
   function runInImmediateTx<T>(fn: () => T): T {
@@ -824,6 +867,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
               if (hasTombstone(orderId, subId)) {
                 const delta = -existingSubKey.credits_remaining;
                 revokeKeyStmt.run(ts, ts, existingSubKey.id);
+                resolveOutboxForApiKeyStmt.run('revoked', 'superseded_by_tombstone_revoke', ts, existingSubKey.id);
                 insertLedgerStmt.run(existingSubKey.id, delta, 0, 'tombstone_revoke', eventId, ts);
                 writeTombstones(orderId, subId, 'tombstone_revoke', eventId, ts);
                 creditsRemaining = 0;
@@ -991,6 +1035,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
           if (row.status === 'active') {
             const delta = -row.credits_remaining;
             revokeKeyStmt.run(ts, ts, row.id);
+            resolveOutboxForApiKeyStmt.run('revoked', `superseded_by_${eventType}`, ts, row.id);
             insertLedgerStmt.run(row.id, delta, 0, eventType, eventId, ts);
             revokedCount++;
           }
@@ -1026,6 +1071,38 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         const orderId = event.orderId?.trim() || null;
         const subId = event.subscriptionId?.trim() || null;
         const transactionId = event.transactionId?.trim() || null;
+        const refundId = event.refundId?.trim() || null;
+
+        // Deduplicate manual refund resends by refund_id even when event_id changes.
+        if (refundId) {
+          const seenRefund = selectProcessedRefundStmt.get(refundId) as { refund_id: string; order_id: string | null } | undefined;
+          if (seenRefund) {
+            insertEventStmt.run(
+              eventId,
+              eventType,
+              null,
+              orderId ?? seenRefund.order_id,
+              subId,
+              event.refundAmountCents ?? event.amountCents ?? null,
+              event.currency ?? null,
+              'duplicate',
+              null,
+              ts,
+            );
+            return {
+              ok: true,
+              idempotent: true,
+              eventId,
+              eventType,
+              action: 'duplicate',
+              planCode: null,
+              keyPrefix: null,
+              creditsRemaining: null,
+              creditsGranted: null,
+            };
+          }
+        }
+
         const targets = findKeysByRefs(orderId, subId);
         const refundAmountCents = event.refundAmountCents ?? event.amountCents ?? null;
 
@@ -1033,6 +1110,9 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
           // Out-of-order refund arriving before checkout.completed / subscription.paid:
           // persist order/tx tombstone only — NEVER write a sub:<id> tombstone on refund.created.
           writeTombstones(orderId, null, 'refund.created', eventId, ts, transactionId);
+          if (refundId) {
+            insertProcessedRefundStmt.run(refundId, eventId, orderId, ts);
+          }
           insertEventStmt.run(
             eventId,
             eventType,
@@ -1116,6 +1196,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
               remainingAfter = nextBalance;
             } else {
               revokeKeyStmt.run(ts, ts, row.id);
+              resolveOutboxForApiKeyStmt.run('revoked', 'superseded_by_full_refund', ts, row.id);
               insertLedgerStmt.run(row.id, actualDelta, 0, 'refund.created', eventId, ts);
               writeTombstones(row.creem_order_id ?? orderId, null, 'refund.created', eventId, ts, transactionId);
               action = 'revoked';
@@ -1124,11 +1205,16 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
           } else {
             const delta = -row.credits_remaining;
             revokeKeyStmt.run(ts, ts, row.id);
+            resolveOutboxForApiKeyStmt.run('revoked', 'superseded_by_full_refund', ts, row.id);
             insertLedgerStmt.run(row.id, delta, 0, 'refund.created', eventId, ts);
             writeTombstones(row.creem_order_id ?? orderId, null, 'refund.created', eventId, ts, transactionId);
             action = 'revoked';
             remainingAfter = 0;
           }
+        }
+
+        if (refundId) {
+          insertProcessedRefundStmt.run(refundId, eventId, orderId, ts);
         }
 
         insertEventStmt.run(
@@ -1258,6 +1344,22 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     });
   }
 
+  function consumeSheetsFreeQuota(email: string, monthlyLimit = 50): SheetsQuotaResult {
+    const normalized = email.trim().toLowerCase();
+    const emailHash = createHash('sha256').update(normalized, 'utf8').digest('hex');
+    const monthKey = now().toISOString().slice(0, 7); // YYYY-MM (UTC)
+
+    return runInImmediateTx(() => {
+      const existing = selectSheetsQuotaStmt.get(emailHash, monthKey) as { calls_used: number } | undefined;
+      const current = existing ? Number(existing.calls_used) : 0;
+      if (current >= monthlyLimit) {
+        return { allowed: false, callsUsed: current, limit: monthlyLimit, monthKey };
+      }
+      upsertSheetsQuotaStmt.run(emailHash, monthKey);
+      return { allowed: true, callsUsed: current + 1, limit: monthlyLimit, monthKey };
+    });
+  }
+
   function reissueKeyByOrderId(orderId: string): ReissueKeyResult {
     const trimmed = orderId.trim();
     if (!trimmed) return { ok: false, reason: 'not_found' };
@@ -1284,6 +1386,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       const rotated = mintApiKey();
       rotateKeyStmt.run(rotated.keyHash, rotated.keyPrefix, ts, row.id);
       updateProcessedTxHashStmt.run(rotated.keyHash, row.key_hash);
+      resolveOutboxForApiKeyStmt.run('operator_reissue', 'superseded_by_operator_reissue', ts, row.id);
       insertLedgerStmt.run(row.id, 0, row.credits_remaining, 'operator_reissue', `order:${trimmed}`, ts);
 
       return {
@@ -1338,6 +1441,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     updateDeliveryStatus,
     inspectApiKey,
     consumeCredits,
+    consumeSheetsFreeQuota,
     reissueKeyByOrderId,
     ping,
     getStats,

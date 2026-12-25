@@ -4,17 +4,29 @@ import {
   CreemError,
   createCreemCheckout,
   parseCreemWebhookEvent,
+  sanitizeAffiliateRef,
   verifyCreemSignature,
   type CreemConfig,
 } from './billing/creem.ts';
 import { dispatchApiKeyDelivery, type DeliveryConfig } from './billing/delivery.ts';
+import {
+  MianbaoduoError,
+  parseMianbaoduoWebhookEvent,
+  verifyMianbaoduoAuth,
+} from './billing/mianbaoduo.ts';
 import { getPlanByCode, getProductIdForPlan } from './billing/plans.ts';
-import { BillingError, createBillingStore, type BillingStore } from './billing/store.ts';
+import { BillingError, createBillingStore, type BillingEventInput, type BillingStore } from './billing/store.ts';
 import type { HttpClient } from './connectors/http.ts';
 import { evaluateBrazilTrade } from './service.ts';
 import { DEFAULT_USD_BRL_FALLBACK, parseLandedCostRequest } from './tax-engine.ts';
 import { BRAZIL_UF_CODES, ValidationError, type LandedCostRequest } from './types.ts';
-import { renderLandingHtml, renderLlmsTxt, renderOpenApiSpec } from './web/landing.ts';
+import {
+  parseShareContext,
+  renderLlmsTxt,
+  renderLocalizedLandingHtml,
+  renderOpenApiSpec,
+} from './web/landing.ts';
+import { renderSheetsHtml } from './web/sheets.ts';
 
 const WEBHOOK_MAX_BODY_BYTES = 256 * 1024;
 const JSON_MAX_BODY_BYTES = 64 * 1024;
@@ -22,6 +34,10 @@ const DEMO_RATE_LIMIT_MAX = 15;
 const DEMO_RATE_LIMIT_WINDOW_MS = 60_000;
 const CHECKOUT_RATE_LIMIT_MAX = 10;
 const CHECKOUT_RATE_LIMIT_WINDOW_MS = 60_000;
+const SHEETS_RATE_LIMIT_MAX = 20;
+const SHEETS_RATE_LIMIT_WINDOW_MS = 60_000;
+const SHEETS_FREE_MONTHLY_LIMIT = 50;
+const SHEETS_QUOTA_MESSAGE = 'Quota reached (50/mo) - unlock 5,000 SKUs for $19 at https://br.acity.me/#pricing';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SERVICE_VERSION = '0.1.0';
 
@@ -38,6 +54,7 @@ export interface AppServerConfig {
   dbPath: string;
   creem?: CreemConfig;
   creemWebhookSecret?: string;
+  mianbaoduoWebhookSecret?: string;
   delivery?: DeliveryConfig;
   allowDryRunDelivery?: boolean;
   adminToken?: string;
@@ -50,6 +67,7 @@ export interface AppServerConfig {
   trustProxy?: boolean;
   demoRateLimitMax?: number;
   checkoutRateLimitMax?: number;
+  sheetsRateLimitMax?: number;
   demoDefaultUsdBrlRate?: number;
   logger?: (entry: AccessLogEntry) => void;
 }
@@ -364,14 +382,19 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const allowDryRunDelivery = config.allowDryRunDelivery ?? env['ALLOW_DRY_RUN_DELIVERY'] === '1';
   const adminToken = (config.adminToken ?? env['ADMIN_TOKEN'] ?? '').trim();
   const webhookSecret = config.creemWebhookSecret ?? '';
+  const mianbaoduoWebhookSecret = config.mianbaoduoWebhookSecret !== undefined
+    ? config.mianbaoduoWebhookSecret
+    : (env['MIANBAODUO_WEBHOOK_SECRET'] ?? '');
   const trustProxy = config.trustProxy ?? false;
   const demoRateMax = config.demoRateLimitMax ?? DEMO_RATE_LIMIT_MAX;
   const checkoutRateMax = config.checkoutRateLimitMax ?? CHECKOUT_RATE_LIMIT_MAX;
+  const sheetsRateMax = config.sheetsRateLimitMax ?? SHEETS_RATE_LIMIT_MAX;
   const demoDefaultUsdBrl = config.demoDefaultUsdBrlRate ?? DEFAULT_USD_BRL_FALLBACK;
   const checkDemoLimit = createSlidingWindowRateLimiter(demoRateMax, DEMO_RATE_LIMIT_WINDOW_MS);
   const checkCheckoutLimit = createSlidingWindowRateLimiter(checkoutRateMax, CHECKOUT_RATE_LIMIT_WINDOW_MS);
+  const checkSheetsLimit = createSlidingWindowRateLimiter(sheetsRateMax, SHEETS_RATE_LIMIT_WINDOW_MS);
   const startedAtMs = Date.now();
-  const landingHtml = renderLandingHtml();
+  const sheetsHtml = renderSheetsHtml();
 
   const log = (entry: AccessLogEntry): void => {
     if (config.logger) config.logger(entry);
@@ -738,9 +761,11 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return;
     }
 
+    const affiliateRef = sanitizeAffiliateRef(payload['ref'] ?? payload['affiliateRef']);
+
     try {
       const session = await createCreemCheckout(
-        { planCode: plan.code, productId, email, successUrl },
+        { planCode: plan.code, productId, email, successUrl, affiliateRef },
         creemConfig,
         config.creemFetch,
       );
@@ -759,46 +784,10 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
     }
   }
 
-  async function handleCreemWebhook(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
-    let rawBody: Buffer;
-    try {
-      rawBody = await readRawBody(req, WEBHOOK_MAX_BODY_BYTES);
-    } catch (err) {
-      if (err instanceof PayloadTooLargeError) {
-        sendJson(res, 413, { error: 'payload_too_large', message: err.message });
-        return { note: 'webhook_too_large' };
-      }
-      throw err;
-    }
-
-    const sigHeader = typeof req.headers['creem-signature'] === 'string'
-      ? req.headers['creem-signature']
-      : undefined;
-
-    if (!verifyCreemSignature(rawBody, sigHeader, webhookSecret)) {
-      sendJson(res, 401, { error: 'invalid_signature', message: 'Missing or invalid creem-signature header' });
-      return { note: 'webhook_bad_sig' };
-    }
-
-    let payload: unknown;
-    try {
-      payload = parseJsonBuffer(rawBody);
-    } catch {
-      sendJson(res, 400, { error: 'invalid_json', message: 'Webhook body must be valid JSON' });
-      return {};
-    }
-
-    let event;
-    try {
-      event = parseCreemWebhookEvent(payload);
-    } catch (err) {
-      if (err instanceof CreemError) {
-        sendJson(res, err.status, { error: err.code, message: err.message });
-        return {};
-      }
-      throw err;
-    }
-
+  async function finalizeBillingEvent(
+    event: BillingEventInput,
+    res: ServerResponse,
+  ): Promise<{ keyPrefix?: string | null; note?: string }> {
     // Fail closed if this webhook needs to deliver a key and no delivery provider is configured.
     if (!hasDeliveryProvider && !allowDryRunDelivery && store.wouldMintOrRedeliver(event)) {
       sendJson(res, 503, {
@@ -875,6 +864,270 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
     return { keyPrefix: result.keyPrefix, note: deliveryNote ?? result.action };
   }
 
+  async function handleCreemWebhook(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
+    let rawBody: Buffer;
+    try {
+      rawBody = await readRawBody(req, WEBHOOK_MAX_BODY_BYTES);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: 'payload_too_large', message: err.message });
+        return { note: 'webhook_too_large' };
+      }
+      throw err;
+    }
+
+    const sigHeader = typeof req.headers['creem-signature'] === 'string'
+      ? req.headers['creem-signature']
+      : undefined;
+
+    if (!verifyCreemSignature(rawBody, sigHeader, webhookSecret)) {
+      sendJson(res, 401, { error: 'invalid_signature', message: 'Missing or invalid creem-signature header' });
+      return { note: 'webhook_bad_sig' };
+    }
+
+    let payload: unknown;
+    try {
+      payload = parseJsonBuffer(rawBody);
+    } catch {
+      sendJson(res, 400, { error: 'invalid_json', message: 'Webhook body must be valid JSON' });
+      return {};
+    }
+
+    let event;
+    try {
+      event = parseCreemWebhookEvent(payload);
+    } catch (err) {
+      if (err instanceof CreemError) {
+        sendJson(res, err.status, { error: err.code, message: err.message });
+        return {};
+      }
+      throw err;
+    }
+
+    return finalizeBillingEvent(event, res);
+  }
+
+  async function handleMianbaoduoWebhook(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
+    if (!mianbaoduoWebhookSecret.trim()) {
+      sendJson(res, 503, { error: 'mianbaoduo_not_configured', message: 'MIANBAODUO_WEBHOOK_SECRET is not configured' });
+      return { note: 'mianbaoduo_not_configured' };
+    }
+
+    let rawBody: Buffer;
+    try {
+      rawBody = await readRawBody(req, WEBHOOK_MAX_BODY_BYTES);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: 'payload_too_large', message: err.message });
+        return { note: 'mbd_too_large' };
+      }
+      throw err;
+    }
+
+    const signatureHeader =
+      (typeof req.headers['x-mianbaoduo-signature'] === 'string' ? req.headers['x-mianbaoduo-signature'] : undefined) ??
+      (typeof req.headers['x-webhook-signature'] === 'string' ? req.headers['x-webhook-signature'] : undefined);
+    const tokenHeader = typeof req.headers['x-mianbaoduo-token'] === 'string'
+      ? req.headers['x-mianbaoduo-token']
+      : undefined;
+    const authorizationHeader = typeof req.headers['authorization'] === 'string'
+      ? req.headers['authorization']
+      : undefined;
+
+    if (!verifyMianbaoduoAuth({
+      rawBody,
+      secret: mianbaoduoWebhookSecret,
+      signatureHeader,
+      tokenHeader,
+      authorizationHeader,
+    })) {
+      sendJson(res, 401, { error: 'invalid_signature', message: 'Missing or invalid Mianbaoduo webhook secret/signature' });
+      return { note: 'mbd_bad_auth' };
+    }
+
+    let payload: unknown;
+    try {
+      payload = parseJsonBuffer(rawBody);
+    } catch {
+      sendJson(res, 400, { error: 'invalid_json', message: 'Webhook body must be valid JSON' });
+      return {};
+    }
+
+    let event: BillingEventInput;
+    try {
+      event = parseMianbaoduoWebhookEvent(payload);
+    } catch (err) {
+      if (err instanceof MianbaoduoError) {
+        sendJson(res, err.status, { error: err.code, message: err.message });
+        return { note: err.code };
+      }
+      throw err;
+    }
+
+    return finalizeBillingEvent(event, res);
+  }
+
+  async function handleSheetsCalc(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
+    const ip = getClientIp(req, trustProxy);
+    const limit = checkSheetsLimit(ip, now().getTime());
+    if (!limit.allowed) {
+      sendJson(res, 429, {
+        ok: false,
+        error: 'rate_limit_exceeded',
+        cellMessage: 'Rate limit (20/min) - wait a moment and retry',
+        message: 'Google Sheets endpoint rate limit reached (20 requests per minute per IP).',
+      }, { 'Retry-After': String(limit.retryAfterSec) });
+      return { note: 'sheets_rate_limited' };
+    }
+
+    let rawBody: Buffer;
+    try {
+      rawBody = await readRawBody(req, JSON_MAX_BODY_BYTES);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { ok: false, error: 'payload_too_large', message: err.message });
+        return {};
+      }
+      throw err;
+    }
+
+    let parsedBody: unknown;
+    try {
+      parsedBody = parseJsonBuffer(rawBody);
+    } catch {
+      sendJson(res, 400, { ok: false, error: 'invalid_json', message: 'Request body must be valid JSON' });
+      return {};
+    }
+
+    if (!isPlainObject(parsedBody)) {
+      sendJson(res, 400, { ok: false, error: 'VALIDATION_ERROR', message: 'Request body must be a JSON object' });
+      return {};
+    }
+
+    const bodyApiKey = typeof parsedBody['apiKey'] === 'string' && parsedBody['apiKey'].trim().length > 0
+      ? parsedBody['apiKey'].trim()
+      : null;
+    const rawKey = bodyApiKey ?? extractApiKey(req);
+    const email = typeof parsedBody['email'] === 'string' ? parsedBody['email'].trim().toLowerCase() : '';
+
+    const normalizedInput: Record<string, unknown> = { ...parsedBody };
+    delete normalizedInput['apiKey'];
+    delete normalizedInput['email'];
+    if (normalizedInput['uf'] !== undefined && normalizedInput['destinationUf'] === undefined) {
+      normalizedInput['destinationUf'] = normalizedInput['uf'];
+    }
+    delete normalizedInput['uf'];
+    const sanitized = sanitizeDemoInput(normalizedInput, demoDefaultUsdBrl);
+    const validated = parseLandedCostRequest(sanitized);
+    if (!validated.ok) {
+      sendJson(res, 400, { ok: false, ...validated.error.toJSON(), cellMessage: validated.error.message });
+      return { note: 'sheets_validation_error' };
+    }
+
+    let keyPrefix: string | null = null;
+    let mode: 'api_key' | 'free_quota';
+    let creditsRemaining: number | undefined;
+    let callsUsed: number | undefined;
+    let quotaLimit: number | undefined;
+    let monthKey: string | undefined;
+
+    if (rawKey) {
+      const inspection = store.inspectApiKey(rawKey);
+      if (!inspection.ok) {
+        if (inspection.reason === 'revoked') {
+          sendJson(res, 403, { ok: false, error: 'api_key_revoked', cellMessage: 'API key revoked' });
+          return { keyPrefix: inspection.keyPrefix, note: 'sheets_revoked' };
+        }
+        sendJson(res, 401, { ok: false, error: 'invalid_api_key', cellMessage: 'Invalid API key' });
+        return { note: 'sheets_invalid_key' };
+      }
+      const debit = store.consumeCredits(rawKey, 1, `sheets:${randomUUID()}`);
+      if (!debit.ok) {
+        if (debit.reason === 'insufficient_credits') {
+          sendJson(res, 200, {
+            ok: false,
+            quotaReached: true,
+            cellMessage: 'Credits exhausted - top up at https://br.acity.me/#pricing',
+          });
+          return { keyPrefix: debit.keyPrefix, note: 'sheets_no_credits' };
+        }
+        sendJson(res, 401, { ok: false, error: 'invalid_api_key', cellMessage: 'Invalid API key' });
+        return { note: 'sheets_invalid_key' };
+      }
+      mode = 'api_key';
+      keyPrefix = debit.keyPrefix;
+      creditsRemaining = debit.creditsRemaining;
+    } else if (email && EMAIL_RE.test(email) && email.length <= 254) {
+      const quota = store.consumeSheetsFreeQuota(email, SHEETS_FREE_MONTHLY_LIMIT);
+      if (!quota.allowed) {
+        sendJson(res, 200, {
+          ok: false,
+          quotaReached: true,
+          callsUsed: quota.callsUsed,
+          limit: quota.limit,
+          monthKey: quota.monthKey,
+          cellMessage: SHEETS_QUOTA_MESSAGE,
+        });
+        return { note: 'sheets_quota_reached' };
+      }
+      mode = 'free_quota';
+      callsUsed = quota.callsUsed;
+      quotaLimit = quota.limit;
+      monthKey = quota.monthKey;
+    } else {
+      sendJson(res, 401, {
+        ok: false,
+        error: 'auth_required',
+        cellMessage: 'Set email (50 free/mo) or API key in menu',
+        message: 'Provide a valid email (50 free calls/month) or apiKey.',
+      });
+      return { note: 'sheets_missing_auth' };
+    }
+
+    const evaluation = await evaluateBrazilTrade(sanitized, { http: config.http, now });
+    const lc = evaluation.landedCost;
+    const mp = lc.marketplaces[0] ?? null;
+    const cliff = mp?.cliffWarnings?.[0] ?? null;
+    const activeIcmsRatePct = lc.recommendedRegime === 'remessa_conforme' && lc.remessaConforme?.eligible
+      ? lc.remessaConforme.icmsRatePct
+      : lc.formalImport?.icmsRatePct ?? lc.stateReference.remessaConformeIcmsPct;
+    const regimeShort = lc.recommendedRegime === 'remessa_conforme' ? 'RTS' : 'Formal';
+    const summaryParts = [
+      `$${lc.activeLandedCostUsd.toFixed(2)}`,
+      `(R$${lc.activeLandedCostBrl.toFixed(2)})`,
+      regimeShort,
+      `ICMS ${activeIcmsRatePct}%`,
+    ];
+    if (mp && typeof mp.netMarginPct === 'number') {
+      summaryParts.push(`Margin ${mp.netMarginPct.toFixed(1)}%`);
+    }
+
+    const headers: Record<string, string> = {};
+    if (creditsRemaining !== undefined) {
+      headers['X-Credits-Remaining'] = String(creditsRemaining);
+      headers['X-Credits-Charged'] = '1';
+    }
+
+    sendJson(res, 200, {
+      ok: true,
+      mode,
+      ...(creditsRemaining !== undefined ? { creditsRemaining } : {}),
+      ...(callsUsed !== undefined ? { callsUsed, limit: quotaLimit, remaining: Math.max(0, (quotaLimit ?? SHEETS_FREE_MONTHLY_LIMIT) - callsUsed), monthKey } : {}),
+      landedCostUsd: lc.activeLandedCostUsd,
+      landedCostBrl: lc.activeLandedCostBrl,
+      recommendedRegime: lc.recommendedRegime,
+      activeIcmsRatePct,
+      netMarginPct: mp?.netMarginPct ?? null,
+      breakEvenBrl: mp?.breakEvenRetailPriceBrl ?? null,
+      cliffStatus: cliff?.status ?? 'none',
+      cliffAlert: cliff ? cliff.message : 'OK - No cliff triggered',
+      summary: summaryParts.join(' | '),
+      landedCost: lc,
+    }, headers);
+
+    return { keyPrefix, note: `sheets:${mode}` };
+  }
+
   function handleAdminStats(req: IncomingMessage, res: ServerResponse): void {
     if (!adminToken) {
       sendJson(res, 404, { error: 'not_found', message: 'Not found' });
@@ -906,8 +1159,16 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         }
         path = url.pathname;
 
-        if (method === 'GET' && path === '/') {
-          sendText(res, 200, 'text/html; charset=utf-8', landingHtml, { 'cache-control': 'public, max-age=300' });
+        if (method === 'GET' && (path === '/' || path === '/pt' || path === '/cn')) {
+          const locale = path === '/pt' ? 'pt' : path === '/cn' ? 'cn' : 'en';
+          const shareCtx = parseShareContext(url.searchParams);
+          const hasQuery = url.search.length > 0;
+          const html = renderLocalizedLandingHtml(locale, shareCtx);
+          sendText(res, 200, 'text/html; charset=utf-8', html, {
+            'cache-control': hasQuery ? 'public, max-age=60' : 'public, max-age=300',
+          });
+        } else if (method === 'GET' && path === '/sheets') {
+          sendText(res, 200, 'text/html; charset=utf-8', sheetsHtml, { 'cache-control': 'public, max-age=300' });
         } else if (method === 'GET' && path === '/llms.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' });
@@ -936,6 +1197,8 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           handleAdminStats(req, res);
         } else if (method === 'POST' && path === '/v1/demo/landed-cost') {
           await handleDemo(req, res);
+        } else if (method === 'POST' && path === '/v1/sheets/calc') {
+          meta = await handleSheetsCalc(req, res);
         } else if (method === 'POST' && path === '/v1/landed-cost') {
           meta = await handleLandedCost(req, res);
         } else if (method === 'POST' && path === '/mcp') {
@@ -944,6 +1207,8 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           await handleCheckout(req, res);
         } else if (method === 'POST' && path === '/webhooks/creem') {
           meta = await handleCreemWebhook(req, res);
+        } else if (method === 'POST' && path === '/webhooks/mianbaoduo') {
+          meta = await handleMianbaoduoWebhook(req, res);
         } else {
           sendJson(res, 404, { error: 'not_found', message: `No route for ${method} ${path}` });
         }

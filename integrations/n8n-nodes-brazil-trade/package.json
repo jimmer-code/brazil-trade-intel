@@ -1,0 +1,41 @@
+{
+  "name": "n8n-nodes-brazil-trade",
+  "version": "0.1.0",
+  "description": "n8n community node for Brazil Trade Intel: 2026 Lei 15.502/2026 landed cost, 27-UF ICMS/DIFAL, live BCB PTAX FX, and Shopee/Mercado Livre/TikTok Shop price-cliff alerts.",
+  "keywords": [
+    "n8n-community-node-package",
+    "brazil",
+    "remessa-conforme",
+    "icms",
+    "shopee",
+    "mercadolivre",
+    "tiktok-shop",
+    "ptax"
+  ],
+  "license": "MIT",
+  "homepage": "https://br.acity.me",
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc",
+    "lint": "echo 'Configure eslint for publishing'"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/BrazilTradeIntelApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/BrazilTradeIntel/BrazilTradeIntel.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": ">=1.0.0"
+  },
+  "devDependencies": {
+    "n8n-workflow": "^1.0.0",
+    "typescript": "^5.9.0"
+  }
+}

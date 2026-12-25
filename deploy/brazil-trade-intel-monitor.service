@@ -8,7 +8,7 @@ User=brazil-trade-intel
 Group=brazil-trade-intel
 WorkingDirectory=/opt/brazil-trade-intel
 EnvironmentFile=-/etc/brazil-trade-intel/env
-ExecStart=/usr/bin/env node scripts/monitor.ts --base-url http://127.0.0.1:4370 --db-path /var/lib/brazil-trade-intel/billing.sqlite --latency-threshold-ms 3000
+ExecStart=/opt/node24/bin/node scripts/monitor.ts --base-url http://127.0.0.1:4370 --db-path /var/lib/brazil-trade-intel/billing.sqlite --latency-threshold-ms 3000
 
 # Hardening
 NoNewPrivileges=yes

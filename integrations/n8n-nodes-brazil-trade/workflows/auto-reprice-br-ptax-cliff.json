@@ -1,0 +1,136 @@
+{
+  "name": "Brazil Trade Intel — Daily PTAX & Cliff Auto-Reprice Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-schedule",
+      "name": "Daily 09:00 BRT",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace with your Google Sheet / ERP SKU list\nreturn [\n  { json: { sku: 'SKU-001', fobUsd: 25, freightUsd: 5, destinationUf: 'SP', channel: 'shopee_br', retailPriceBrl: 82 } },\n  { json: { sku: 'SKU-002', fobUsd: 18, freightUsd: 4, destinationUf: 'PA', channel: 'mercadolivre', retailPriceBrl: 79.9 } }\n];"
+      },
+      "id": "node-skus",
+      "name": "Load SKUs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://br.acity.me/v1/landed-cost",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "brazilTradeIntelApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fobUsd: $json.fobUsd, freightUsd: $json.freightUsd, destinationUf: $json.destinationUf, regime: 'compare', channel: $json.channel, retailPriceBrl: $json.retailPriceBrl }) }}",
+        "options": {}
+      },
+      "id": "node-calc",
+      "name": "Check PTAX & Landed Cost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "credentials": {
+        "brazilTradeIntelApi": {
+          "id": "brazil-trade-intel-cred",
+          "name": "Brazil Trade Intel API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-cliff",
+              "leftValue": "={{ ($json.landedCost.marketplaces[0].cliffWarnings || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if",
+      "name": "Price Cliff Triggered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lc = $json.landedCost;\nconst mp = lc.marketplaces[0];\nconst warning = mp.cliffWarnings[0];\nconst shareUrl = `https://br.acity.me/pt?fob=${$json.request.fobUsd}&freight=${$json.request.freightUsd}&uf=${lc.destinationUf}&ch=${mp.channel}&price=${mp.retailPriceBrl}`;\nreturn [{ json: {\n  text: `⚠️ Brazil Cliff Alert (${mp.label}, UF ${lc.destinationUf})\\nPTAX: R$ ${lc.usdBrlRate.toFixed(4)} | Landed: R$ ${lc.activeLandedCostBrl.toFixed(2)}\\n${warning.message}\\nSuggested below: R$ ${warning.recommendedBelowBrl.toFixed(2)}\\nDiagnosis: ${shareUrl}`\n}}];"
+      },
+      "id": "node-format",
+      "name": "Format Alert Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/WEBHOOK' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text, msg_type: 'text', content: { text: $json.text } }) }}",
+        "options": {}
+      },
+      "id": "node-notify",
+      "name": "Notify WhatsApp / Slack / Feishu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1400, 220]
+    }
+  ],
+  "connections": {
+    "Daily 09:00 BRT": {
+      "main": [[{ "node": "Load SKUs", "type": "main", "index": 0 }]]
+    },
+    "Load SKUs": {
+      "main": [[{ "node": "Check PTAX & Landed Cost", "type": "main", "index": 0 }]]
+    },
+    "Check PTAX & Landed Cost": {
+      "main": [[{ "node": "Price Cliff Triggered?", "type": "main", "index": 0 }]]
+    },
+    "Price Cliff Triggered?": {
+      "main": [
+        [{ "node": "Format Alert Message", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Format Alert Message": {
+      "main": [[{ "node": "Notify WhatsApp / Slack / Feishu", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Checks daily BCB PTAX FX & Lei 15.502/2026 landed cost via Brazil Trade Intel and alerts before Shopee R$80 / Mercado Livre R$79 fee cliffs."
+  }
+}
