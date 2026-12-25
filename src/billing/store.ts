@@ -17,6 +17,8 @@ export class BillingError extends Error {
   }
 }
 
+export const PENDING_DELIVERY_STALE_MS = 30_000;
+
 export interface BillingEventInput {
   eventId: string;
   eventType: string;
@@ -25,8 +27,10 @@ export interface BillingEventInput {
   productId?: string | null;
   orderId?: string | null;
   subscriptionId?: string | null;
+  transactionId?: string | null;
   amountCents?: number | null;
   orderAmountCents?: number | null;
+  transactionAmountPaidCents?: number | null;
   refundAmountCents?: number | null;
   currency?: string | null;
 }
@@ -41,16 +45,18 @@ export interface ProcessBillingEventResult {
     | 'topped_up'
     | 'revoked'
     | 'partially_refunded'
+    | 'refunded_cycle'
     | 'ignored'
     | 'ignored_subscription_checkout'
     | 'synced'
     | 'redelivery_rotated'
+    | 'delivery_in_progress'
     | 'duplicate';
   planCode: PlanCode | null;
   keyPrefix: string | null;
   creditsRemaining: number | null;
   creditsGranted: number | null;
-  /** Returned ONLY once on key creation or failed-delivery rotation. Never stored in SQLite. */
+  /** Returned ONLY once on key creation or failed/stale-pending delivery rotation. Never stored in SQLite. */
   apiKey?: string;
   customerEmail?: string | null;
 }
@@ -108,6 +114,14 @@ interface OutboxRow {
   api_key_id: number | null;
   key_prefix: string | null;
   status: DeliveryStatus;
+  created_at: string;
+}
+
+interface ProcessedTxRow {
+  transaction_id: string;
+  event_id: string;
+  key_hash: string;
+  created_at: string;
 }
 
 interface ApiKeyRow {
@@ -184,6 +198,13 @@ CREATE TABLE IF NOT EXISTS revoked_orders (
   ref_key TEXT PRIMARY KEY,
   reason TEXT NOT NULL,
   event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS processed_transactions (
+  transaction_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
 
@@ -311,12 +332,25 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     VALUES (?, ?, ?, ?)
   `);
   const selectTombstoneStmt = db.prepare('SELECT ref_key, reason FROM revoked_orders WHERE ref_key = ?');
+  const selectProcessedTxStmt = db.prepare(
+    'SELECT transaction_id, event_id, key_hash, created_at FROM processed_transactions WHERE transaction_id = ?',
+  );
+  const insertProcessedTxStmt = db.prepare(`
+    INSERT OR IGNORE INTO processed_transactions (transaction_id, event_id, key_hash, created_at)
+    VALUES (?, ?, ?, ?)
+  `);
+  const updateProcessedTxHashStmt = db.prepare(
+    'UPDATE processed_transactions SET key_hash = ? WHERE key_hash = ?',
+  );
   const insertLedgerStmt = db.prepare(`
     INSERT INTO credit_ledger (api_key_id, delta, balance_after, reason, ref_id, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
   const selectOutboxStmt = db.prepare(
-    'SELECT event_id, api_key_id, key_prefix, status FROM delivery_outbox WHERE event_id = ?',
+    'SELECT event_id, api_key_id, key_prefix, status, created_at FROM delivery_outbox WHERE event_id = ?',
+  );
+  const selectOutboxByApiKeyIdStmt = db.prepare(
+    'SELECT event_id, api_key_id, key_prefix, status, created_at FROM delivery_outbox WHERE api_key_id = ? ORDER BY id DESC LIMIT 1',
   );
   const insertOutboxStmt = db.prepare(`
     INSERT INTO delivery_outbox (event_id, api_key_id, key_prefix, status, provider, attempts, last_error, created_at)
@@ -324,7 +358,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
   `);
   const resetOutboxForRetryStmt = db.prepare(`
     UPDATE delivery_outbox
-    SET key_prefix = ?, status = 'pending'
+    SET key_prefix = ?, status = 'pending', created_at = ?
     WHERE event_id = ?
   `);
   const updateOutboxStmt = db.prepare(`
@@ -363,9 +397,52 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     return rows.map(r => ({ orderId: r.creem_order_id, amountCents: r.amount_cents }));
   }
 
-  function hasTombstone(orderId: string | null, subId: string | null): boolean {
+  function isStalePendingOutbox(outbox: OutboxRow, nowMs: number): boolean {
+    if (outbox.status !== 'pending') return false;
+    const createdMs = Date.parse(outbox.created_at);
+    if (!Number.isFinite(createdMs)) return true;
+    return nowMs - createdMs >= PENDING_DELIVERY_STALE_MS;
+  }
+
+  function isRetryableOutbox(outbox: OutboxRow, nowMs: number): boolean {
+    return outbox.status === 'failed' || isStalePendingOutbox(outbox, nowMs);
+  }
+
+  function rotateForRedelivery(
+    outbox: OutboxRow,
+    eventType: string,
+    keyRow: ApiKeyRow,
+    ts: string,
+  ): ProcessBillingEventResult {
+    const rotated = mintApiKey();
+    rotateKeyStmt.run(rotated.keyHash, rotated.keyPrefix, ts, keyRow.id);
+    updateProcessedTxHashStmt.run(rotated.keyHash, keyRow.key_hash);
+    updateEventKeyPrefixStmt.run(rotated.keyPrefix, outbox.event_id);
+    resetOutboxForRetryStmt.run(rotated.keyPrefix, ts, outbox.event_id);
+    insertLedgerStmt.run(keyRow.id, 0, keyRow.credits_remaining, 'redelivery_key_rotation', outbox.event_id, ts);
+    return {
+      ok: true,
+      idempotent: false,
+      eventId: outbox.event_id,
+      eventType,
+      action: 'redelivery_rotated',
+      planCode: keyRow.plan_code as PlanCode,
+      keyPrefix: rotated.keyPrefix,
+      creditsRemaining: Number(keyRow.credits_remaining),
+      creditsGranted: Number(keyRow.credits_granted),
+      apiKey: rotated.rawKey,
+      customerEmail: keyRow.customer_email,
+    };
+  }
+
+  function hasTombstone(
+    orderId: string | null,
+    subId: string | null,
+    transactionId: string | null = null,
+  ): boolean {
     if (orderId && selectTombstoneStmt.get(`order:${orderId}`)) return true;
     if (subId && selectTombstoneStmt.get(`sub:${subId}`)) return true;
+    if (transactionId && selectTombstoneStmt.get(`tx:${transactionId}`)) return true;
     if (subId) {
       for (const linked of findLinkedOrderIdsForSub(subId)) {
         if (selectTombstoneStmt.get(`order:${linked.orderId}`)) return true;
@@ -379,9 +456,17 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     return false;
   }
 
-  function writeTombstones(orderId: string | null, subId: string | null, reason: string, eventId: string, ts: string): void {
+  function writeTombstones(
+    orderId: string | null,
+    subId: string | null,
+    reason: string,
+    eventId: string,
+    ts: string,
+    transactionId: string | null = null,
+  ): void {
     if (orderId) insertTombstoneStmt.run(`order:${orderId}`, reason, eventId, ts);
     if (subId) insertTombstoneStmt.run(`sub:${subId}`, reason, eventId, ts);
+    if (transactionId) insertTombstoneStmt.run(`tx:${transactionId}`, reason, eventId, ts);
   }
 
   function requirePlan(event: BillingEventInput): PlanDefinition {
@@ -406,21 +491,22 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
 
     const orderId = event.orderId?.trim() || null;
     const subId = event.subscriptionId?.trim() || null;
+    const transactionId = event.transactionId?.trim() || null;
     let resolvedOrderId = orderId;
-    let resolvedAmountCents = event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
+    let resolvedAmountCents = event.transactionAmountPaidCents ?? event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
 
     if (!resolvedOrderId && subId) {
       const linked = findLinkedOrderIdsForSub(subId);
       if (linked[0]) {
         resolvedOrderId = linked[0].orderId;
-        if ((event.orderAmountCents ?? event.amountCents) === null && linked[0].amountCents !== null) {
+        if ((event.transactionAmountPaidCents ?? event.orderAmountCents ?? event.amountCents) === null && linked[0].amountCents !== null) {
           resolvedAmountCents = linked[0].amountCents;
         }
       }
     }
 
     // If an out-of-order refund or dispute arrived before checkout/paid, record immediately as revoked with 0 credits.
-    if (hasTombstone(resolvedOrderId, subId)) {
+    if (hasTombstone(resolvedOrderId, subId, transactionId)) {
       const minted = mintApiKey();
       insertRevokedKeyStmt.run(
         minted.keyHash,
@@ -446,6 +532,9 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         minted.keyPrefix,
         ts,
       );
+      if (transactionId) {
+        insertProcessedTxStmt.run(transactionId, event.eventId, minted.keyHash, ts);
+      }
       return {
         ok: true,
         idempotent: false,
@@ -487,6 +576,10 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       minted.keyPrefix,
       ts,
     );
+
+    if (transactionId) {
+      insertProcessedTxStmt.run(transactionId, event.eventId, minted.keyHash, ts);
+    }
 
     insertLedgerStmt.run(keyId, plan.credits, plan.credits, event.eventType, event.eventId, ts);
     insertOutboxStmt.run(event.eventId, keyId, minted.keyPrefix, ts);
@@ -547,11 +640,12 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     const eventId = event.eventId?.trim();
     const eventType = event.eventType?.trim();
     if (!eventId || !eventType) return false;
+    const nowMs = now().getTime();
 
     const existing = selectEventStmt.get(eventId) as ExistingWebhookRow | undefined;
     if (existing) {
       const outbox = selectOutboxStmt.get(eventId) as OutboxRow | undefined;
-      if (outbox && outbox.status === 'failed' && outbox.api_key_id !== null) {
+      if (outbox && isRetryableOutbox(outbox, nowMs) && outbox.api_key_id !== null) {
         const keyRow = selectKeyByIdStmt.get(outbox.api_key_id) as ApiKeyRow | undefined;
         return Boolean(keyRow && keyRow.status === 'active');
       }
@@ -561,19 +655,90 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     if (eventType === 'checkout.completed') {
       const plan = resolvePlan({ planCode: event.planCode ?? null, productId: event.productId ?? null }, env);
       if (!plan || plan.billing !== 'one_time') return false;
-      return !hasTombstone(event.orderId?.trim() || null, event.subscriptionId?.trim() || null);
+      const orderId = event.orderId?.trim() || null;
+      if (orderId) {
+        const existingOrderKey = selectLatestKeyByOrderStmt.get(orderId) as ApiKeyRow | undefined;
+        if (existingOrderKey) {
+          const outbox = selectOutboxByApiKeyIdStmt.get(existingOrderKey.id) as OutboxRow | undefined;
+          return Boolean(outbox && isRetryableOutbox(outbox, nowMs) && existingOrderKey.status === 'active');
+        }
+      }
+      return !hasTombstone(orderId, event.subscriptionId?.trim() || null, event.transactionId?.trim() || null);
     }
 
     if (eventType === 'subscription.paid') {
       const plan = resolvePlan({ planCode: event.planCode ?? null, productId: event.productId ?? null }, env);
       if (!plan) return false;
+      const transactionId = event.transactionId?.trim() || null;
+      if (transactionId) {
+        const existingTx = selectProcessedTxStmt.get(transactionId) as ProcessedTxRow | undefined;
+        if (existingTx) {
+          const outbox = selectOutboxStmt.get(existingTx.event_id) as OutboxRow | undefined;
+          if (outbox && isRetryableOutbox(outbox, nowMs) && outbox.api_key_id !== null) {
+            const keyRow = selectKeyByIdStmt.get(outbox.api_key_id) as ApiKeyRow | undefined;
+            return Boolean(keyRow && keyRow.status === 'active');
+          }
+          return false;
+        }
+      }
       const subId = event.subscriptionId?.trim() || null;
       const existingKey = subId ? (selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined) : undefined;
       if (existingKey) return false;
-      return !hasTombstone(event.orderId?.trim() || null, subId);
+      return !hasTombstone(event.orderId?.trim() || null, subId, transactionId);
     }
 
     return false;
+  }
+
+  function handleDuplicateOutbox(
+    eventId: string,
+    eventType: string,
+    existingPlanCode: string | null,
+    existingKeyPrefix: string | null,
+    outbox: OutboxRow | undefined,
+    ts: string,
+    nowMs: number,
+  ): ProcessBillingEventResult {
+    if (outbox && outbox.api_key_id !== null) {
+      const keyRow = selectKeyByIdStmt.get(outbox.api_key_id) as ApiKeyRow | undefined;
+      if (keyRow && keyRow.status === 'active') {
+        if (isRetryableOutbox(outbox, nowMs)) {
+          return rotateForRedelivery(outbox, eventType, keyRow, ts);
+        }
+        if (outbox.status === 'pending') {
+          return {
+            ok: true,
+            idempotent: false,
+            eventId,
+            eventType,
+            action: 'delivery_in_progress',
+            planCode: keyRow.plan_code as PlanCode,
+            keyPrefix: keyRow.key_prefix,
+            creditsRemaining: Number(keyRow.credits_remaining),
+            creditsGranted: Number(keyRow.credits_granted),
+          };
+        }
+      }
+    }
+
+    let creditsRemaining: number | null = null;
+    if (existingKeyPrefix) {
+      const keyRow = db
+        .prepare('SELECT credits_remaining FROM api_keys WHERE key_prefix = ? ORDER BY id DESC LIMIT 1')
+        .get(existingKeyPrefix) as { credits_remaining: number } | undefined;
+      creditsRemaining = keyRow ? Number(keyRow.credits_remaining) : null;
+    }
+    return {
+      ok: true,
+      idempotent: true,
+      eventId,
+      eventType,
+      action: 'duplicate',
+      planCode: (existingPlanCode as PlanCode | null) ?? null,
+      keyPrefix: existingKeyPrefix ?? null,
+      creditsRemaining,
+      creditsGranted: null,
+    };
   }
 
   function processBillingEvent(event: BillingEventInput): ProcessBillingEventResult {
@@ -587,64 +752,64 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
     }
 
     return runInImmediateTx(() => {
-      const ts = now().toISOString();
+      const nowDate = now();
+      const nowMs = nowDate.getTime();
+      const ts = nowDate.toISOString();
       const existing = selectEventStmt.get(eventId) as ExistingWebhookRow | undefined;
       if (existing) {
         const outbox = selectOutboxStmt.get(eventId) as OutboxRow | undefined;
-        if (outbox && outbox.status === 'failed' && outbox.api_key_id !== null) {
-          const keyRow = selectKeyByIdStmt.get(outbox.api_key_id) as ApiKeyRow | undefined;
-          if (keyRow && keyRow.status === 'active') {
-            const rotated = mintApiKey();
-            rotateKeyStmt.run(rotated.keyHash, rotated.keyPrefix, ts, keyRow.id);
-            updateEventKeyPrefixStmt.run(rotated.keyPrefix, eventId);
-            resetOutboxForRetryStmt.run(rotated.keyPrefix, eventId);
-            insertLedgerStmt.run(keyRow.id, 0, keyRow.credits_remaining, 'redelivery_key_rotation', eventId, ts);
-            return {
-              ok: true,
-              idempotent: false,
-              eventId,
-              eventType: existing.event_type,
-              action: 'redelivery_rotated',
-              planCode: keyRow.plan_code as PlanCode,
-              keyPrefix: rotated.keyPrefix,
-              creditsRemaining: Number(keyRow.credits_remaining),
-              creditsGranted: Number(keyRow.credits_granted),
-              apiKey: rotated.rawKey,
-              customerEmail: keyRow.customer_email,
-            };
-          }
-        }
-
-        let creditsRemaining: number | null = null;
-        if (existing.key_prefix) {
-          const keyRow = db
-            .prepare('SELECT credits_remaining FROM api_keys WHERE key_prefix = ? ORDER BY id DESC LIMIT 1')
-            .get(existing.key_prefix) as { credits_remaining: number } | undefined;
-          creditsRemaining = keyRow ? Number(keyRow.credits_remaining) : null;
-        }
-        return {
-          ok: true,
-          idempotent: true,
+        return handleDuplicateOutbox(
           eventId,
-          eventType: existing.event_type,
-          action: 'duplicate',
-          planCode: (existing.plan_code as PlanCode | null) ?? null,
-          keyPrefix: existing.key_prefix ?? null,
-          creditsRemaining,
-          creditsGranted: null,
-        };
+          existing.event_type,
+          existing.plan_code,
+          existing.key_prefix,
+          outbox,
+          ts,
+          nowMs,
+        );
       }
 
       if (eventType === 'checkout.completed') {
         const plan = requirePlan(event);
         if (plan.billing === 'one_time') {
+          const orderId = event.orderId?.trim() || null;
+          if (orderId) {
+            const existingOrderKey = selectLatestKeyByOrderStmt.get(orderId) as ApiKeyRow | undefined;
+            if (existingOrderKey) {
+              const outbox = selectOutboxByApiKeyIdStmt.get(existingOrderKey.id) as OutboxRow | undefined;
+              const outcome = handleDuplicateOutbox(
+                eventId,
+                eventType,
+                existingOrderKey.plan_code,
+                existingOrderKey.key_prefix,
+                outbox,
+                ts,
+                nowMs,
+              );
+              if (outcome.action !== 'delivery_in_progress') {
+                insertEventStmt.run(
+                  eventId,
+                  eventType,
+                  existingOrderKey.plan_code,
+                  orderId,
+                  existingOrderKey.creem_subscription_id,
+                  event.transactionAmountPaidCents ?? event.orderAmountCents ?? event.amountCents ?? null,
+                  event.currency ?? null,
+                  outcome.action === 'redelivery_rotated' ? 'redelivery_rotated' : 'duplicate',
+                  outcome.keyPrefix,
+                  ts,
+                );
+              }
+              return outcome;
+            }
+          }
           return mintKeyForEvent(event, plan, ts);
         }
 
         // Subscription plans NEVER grant credits on checkout.completed; record linkage only.
         const orderId = event.orderId?.trim() || null;
         const subId = event.subscriptionId?.trim() || null;
-        const amountCents = event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
+        const amountCents = event.transactionAmountPaidCents ?? event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
         let creditsRemaining: number | null = null;
         let linkedPrefix: string | null = null;
 
@@ -731,6 +896,41 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         const plan = requirePlan(event);
         const orderId = event.orderId?.trim() || null;
         const subId = event.subscriptionId?.trim() || null;
+        const transactionId = event.transactionId?.trim() || null;
+
+        if (transactionId) {
+          const existingTx = selectProcessedTxStmt.get(transactionId) as ProcessedTxRow | undefined;
+          if (existingTx) {
+            const outbox = selectOutboxStmt.get(existingTx.event_id) as OutboxRow | undefined;
+            const keyByHash = selectKeyByHashStmt.get(existingTx.key_hash) as ApiKeyRow | undefined;
+            const existingEvent = selectEventStmt.get(existingTx.event_id) as ExistingWebhookRow | undefined;
+            const outcome = handleDuplicateOutbox(
+              eventId,
+              eventType,
+              keyByHash?.plan_code ?? existingEvent?.plan_code ?? plan.code,
+              keyByHash?.key_prefix ?? existingEvent?.key_prefix ?? null,
+              outbox,
+              ts,
+              nowMs,
+            );
+            if (outcome.action !== 'delivery_in_progress') {
+              insertEventStmt.run(
+                eventId,
+                eventType,
+                outcome.planCode,
+                orderId,
+                subId,
+                event.transactionAmountPaidCents ?? event.orderAmountCents ?? event.amountCents ?? null,
+                event.currency ?? null,
+                outcome.action === 'redelivery_rotated' ? 'redelivery_rotated' : 'duplicate',
+                outcome.keyPrefix,
+                ts,
+              );
+            }
+            return outcome;
+          }
+        }
+
         const existingKey = subId
           ? (selectActiveKeyBySubStmt.get(subId) as ApiKeyRow | undefined)
           : undefined;
@@ -738,7 +938,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
         if (existingKey) {
           const newRemaining = existingKey.credits_remaining + plan.credits;
           const newGranted = existingKey.credits_granted + plan.credits;
-          const amountCents = event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
+          const amountCents = event.transactionAmountPaidCents ?? event.orderAmountCents ?? event.amountCents ?? plan.priceUsdCents;
           topUpKeyStmt.run(newRemaining, newGranted, plan.code, amountCents, ts, existingKey.id);
           insertEventStmt.run(
             eventId,
@@ -752,6 +952,9 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
             existingKey.key_prefix,
             ts,
           );
+          if (transactionId) {
+            insertProcessedTxStmt.run(transactionId, eventId, existingKey.key_hash, ts);
+          }
           insertLedgerStmt.run(existingKey.id, plan.credits, newRemaining, eventType, eventId, ts);
 
           return {
@@ -822,12 +1025,14 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       if (eventType === 'refund.created') {
         const orderId = event.orderId?.trim() || null;
         const subId = event.subscriptionId?.trim() || null;
+        const transactionId = event.transactionId?.trim() || null;
         const targets = findKeysByRefs(orderId, subId);
         const refundAmountCents = event.refundAmountCents ?? event.amountCents ?? null;
 
         if (targets.length === 0) {
-          // Out-of-order refund arriving before checkout.completed / subscription.paid: persist tombstone.
-          writeTombstones(orderId, subId, 'refund.created', eventId, ts);
+          // Out-of-order refund arriving before checkout.completed / subscription.paid:
+          // persist order/tx tombstone only — NEVER write a sub:<id> tombstone on refund.created.
+          writeTombstones(orderId, null, 'refund.created', eventId, ts, transactionId);
           insertEventStmt.run(
             eventId,
             eventType,
@@ -866,16 +1071,42 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
             continue;
           }
 
-          const orderAmountCents = event.orderAmountCents ?? row.amount_cents ?? null;
+          const plan = resolvePlan({ planCode: row.plan_code }, env);
+          const isSubscription = plan ? plan.billing === 'monthly' : row.creem_subscription_id !== null;
+          const baseCredits = plan ? plan.credits : row.credits_granted;
+          const paidAmountCents =
+            event.transactionAmountPaidCents ??
+            event.orderAmountCents ??
+            row.amount_cents ??
+            null;
           const isPartial =
             refundAmountCents !== null &&
             refundAmountCents > 0 &&
-            orderAmountCents !== null &&
-            orderAmountCents > 0 &&
-            refundAmountCents < orderAmountCents;
+            paidAmountCents !== null &&
+            paidAmountCents > 0 &&
+            refundAmountCents < paidAmountCents;
 
-          if (isPartial) {
-            const deduct = Math.ceil(row.credits_granted * (refundAmountCents / orderAmountCents));
+          if (isSubscription) {
+            // Subscription refund: deduct at most one billing cycle (or proportional ratio),
+            // clamp >= 0, keep key active, and NEVER write a sub:<id> tombstone.
+            const deduct = isPartial
+              ? Math.ceil(baseCredits * (refundAmountCents / paidAmountCents))
+              : baseCredits;
+            const nextBalance = Math.max(0, row.credits_remaining - deduct);
+            const actualDelta = -(row.credits_remaining - nextBalance);
+            decrementKeyStmt.run(nextBalance, ts, row.id);
+            insertLedgerStmt.run(
+              row.id,
+              actualDelta,
+              nextBalance,
+              isPartial ? 'refund.partial' : 'refund.cycle_deducted',
+              eventId,
+              ts,
+            );
+            action = isPartial ? 'partially_refunded' : 'refunded_cycle';
+            remainingAfter = nextBalance;
+          } else if (isPartial) {
+            const deduct = Math.ceil(baseCredits * (refundAmountCents / paidAmountCents));
             const nextBalance = Math.max(0, row.credits_remaining - deduct);
             const actualDelta = -(row.credits_remaining - nextBalance);
             if (nextBalance > 0) {
@@ -886,7 +1117,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
             } else {
               revokeKeyStmt.run(ts, ts, row.id);
               insertLedgerStmt.run(row.id, actualDelta, 0, 'refund.created', eventId, ts);
-              writeTombstones(row.creem_order_id ?? orderId, row.creem_subscription_id ?? subId, 'refund.created', eventId, ts);
+              writeTombstones(row.creem_order_id ?? orderId, null, 'refund.created', eventId, ts, transactionId);
               action = 'revoked';
               remainingAfter = 0;
             }
@@ -894,7 +1125,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
             const delta = -row.credits_remaining;
             revokeKeyStmt.run(ts, ts, row.id);
             insertLedgerStmt.run(row.id, delta, 0, 'refund.created', eventId, ts);
-            writeTombstones(row.creem_order_id ?? orderId, row.creem_subscription_id ?? subId, 'refund.created', eventId, ts);
+            writeTombstones(row.creem_order_id ?? orderId, null, 'refund.created', eventId, ts, transactionId);
             action = 'revoked';
             remainingAfter = 0;
           }
@@ -1052,6 +1283,7 @@ export function createBillingStore(options: BillingStoreOptions): BillingStore {
       const ts = now().toISOString();
       const rotated = mintApiKey();
       rotateKeyStmt.run(rotated.keyHash, rotated.keyPrefix, ts, row.id);
+      updateProcessedTxHashStmt.run(rotated.keyHash, row.key_hash);
       insertLedgerStmt.run(row.id, 0, row.credits_remaining, 'operator_reissue', `order:${trimmed}`, ts);
 
       return {

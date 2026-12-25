@@ -76,18 +76,19 @@ describe('SQLite WAL billing store', () => {
         assert.match(res.apiKey ?? '', /^bti_live_[0-9a-f]{32}$/);
         const rawKey = res.apiKey!;
 
-        // Replaying the exact same event_id must NOT mutate credits or mint another key.
-        const replay = store.processBillingEvent({
+        // Replaying the exact same event_id while outbox is fresh 'pending' signals delivery_in_progress
+        // (HTTP 503 at server boundary) without mutating credits or minting another key.
+        const replayPending = store.processBillingEvent({
           eventId: 'evt_checkout_1',
           eventType: 'checkout.completed',
           customerEmail: 'Buyer@Example.com',
           planCode: 'starter_credits',
           orderId: 'ord_100',
         });
-        assert.equal(replay.idempotent, true);
-        assert.equal(replay.action, 'duplicate');
-        assert.equal(replay.apiKey, undefined);
-        assert.equal(replay.creditsRemaining, 5000);
+        assert.equal(replayPending.idempotent, false);
+        assert.equal(replayPending.action, 'delivery_in_progress');
+        assert.equal(replayPending.apiKey, undefined);
+        assert.equal(replayPending.creditsRemaining, 5000);
 
         // Verify SQLite uses WAL and stores ZERO plaintext API keys in any table.
         const rawDb = new DatabaseSync(dbPath, { readOnly: true });
@@ -108,6 +109,20 @@ describe('SQLite WAL billing store', () => {
         } finally {
           rawDb.close();
         }
+
+        // Once delivered, replaying the exact same event_id returns idempotent duplicate.
+        store.updateDeliveryStatus('evt_checkout_1', { status: 'delivered', provider: 'resend' });
+        const replay = store.processBillingEvent({
+          eventId: 'evt_checkout_1',
+          eventType: 'checkout.completed',
+          customerEmail: 'Buyer@Example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_100',
+        });
+        assert.equal(replay.idempotent, true);
+        assert.equal(replay.action, 'duplicate');
+        assert.equal(replay.apiKey, undefined);
+        assert.equal(replay.creditsRemaining, 5000);
 
         // Stats expose ZERO PII / emails / keys.
         const stats = store.getStats();
@@ -364,6 +379,246 @@ describe('SQLite WAL billing store', () => {
       }
     });
   });
+
+  it('deduplicates Creem manual resends by order_id and transaction_id across different event_ids', async () => {
+    await withTempDb(dbPath => {
+      const store = createBillingStore({ dbPath });
+      try {
+        // 1. One-time checkout manual resend: same order_id, new event_id -> still 1 key & 5,000 credits
+        const first = store.processBillingEvent({
+          eventId: 'evt_co_orig',
+          eventType: 'checkout.completed',
+          customerEmail: 'resend@example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_manual_1',
+          transactionId: 'tran_co_1',
+          orderAmountCents: 1900,
+        });
+        assert.equal(first.action, 'minted');
+        assert.equal(first.creditsRemaining, 5000);
+        store.updateDeliveryStatus('evt_co_orig', { status: 'delivered', provider: 'resend' });
+
+        const resendCo = store.processBillingEvent({
+          eventId: 'evt_co_manual_resend',
+          eventType: 'checkout.completed',
+          customerEmail: 'resend@example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_manual_1',
+          transactionId: 'tran_co_1',
+          orderAmountCents: 1900,
+        });
+        assert.equal(resendCo.idempotent, true);
+        assert.equal(resendCo.action, 'duplicate');
+        assert.equal(resendCo.apiKey, undefined);
+        assert.equal(resendCo.creditsRemaining, 5000);
+        assert.equal(store.getStats().activeKeys, 1);
+        assert.equal(store.getStats().totalCreditsGranted, 5000);
+
+        // 2. subscription.paid manual resend: same transaction_id, new event_id -> still 25,000 credits
+        const subFirst = store.processBillingEvent({
+          eventId: 'evt_sub_orig',
+          eventType: 'subscription.paid',
+          customerEmail: 'subresend@example.com',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_manual_1',
+          transactionId: 'tran_sub_m1',
+          orderAmountCents: 4900,
+        });
+        assert.equal(subFirst.action, 'minted');
+        assert.equal(subFirst.creditsRemaining, 25000);
+        store.updateDeliveryStatus('evt_sub_orig', { status: 'delivered', provider: 'resend' });
+
+        const resendSub = store.processBillingEvent({
+          eventId: 'evt_sub_manual_resend',
+          eventType: 'subscription.paid',
+          customerEmail: 'subresend@example.com',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_manual_1',
+          transactionId: 'tran_sub_m1',
+          orderAmountCents: 4900,
+        });
+        assert.equal(resendSub.idempotent, true);
+        assert.equal(resendSub.action, 'duplicate');
+        assert.equal(resendSub.apiKey, undefined);
+        assert.equal(resendSub.creditsRemaining, 25000);
+        assert.equal(store.getStats().activeKeys, 2);
+        assert.equal(store.getStats().totalCreditsGranted, 30000);
+
+        // A genuinely new renewal transaction_id still tops up cleanly.
+        const renewal = store.processBillingEvent({
+          eventId: 'evt_sub_m2',
+          eventType: 'subscription.paid',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_manual_1',
+          transactionId: 'tran_sub_m2',
+          orderAmountCents: 4900,
+        });
+        assert.equal(renewal.action, 'topped_up');
+        assert.equal(renewal.creditsRemaining, 50000);
+
+        // Resending renewal with a new event_id but same tran_sub_m2 is also deduplicated.
+        const renewalResend = store.processBillingEvent({
+          eventId: 'evt_sub_m2_resend',
+          eventType: 'subscription.paid',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_manual_1',
+          transactionId: 'tran_sub_m2',
+          orderAmountCents: 4900,
+        });
+        assert.equal(renewalResend.idempotent, true);
+        assert.equal(renewalResend.action, 'duplicate');
+        assert.equal(renewalResend.creditsRemaining, 50000);
+      } finally {
+        store.close();
+      }
+    });
+  });
+
+  it('handles transaction.amount_paid partial refund, Month 3 single-cycle deduction, and keeps subscription active across refunds', async () => {
+    await withTempDb(dbPath => {
+      const store = createBillingStore({ dbPath });
+      try {
+        // (a) R$108 paid / R$20 refunded (transaction.amount_paid: 10800, refund_amount: 2000) -> partial refund keeping key active
+        const parsedRefund = parseCreemWebhookEvent({
+          id: 'evt_brl_partial',
+          eventType: 'refund.created',
+          object: {
+            order: { id: 'ord_brl_1', amount: 1900, currency: 'USD' },
+            transaction: { id: 'tran_brl_1', amount_paid: 10800, amount: 10000, currency: 'BRL' },
+            refund_amount: 2000,
+          },
+        });
+        assert.equal(parsedRefund.transactionId, 'tran_brl_1');
+        assert.equal(parsedRefund.transactionAmountPaidCents, 10800);
+        assert.equal(parsedRefund.refundAmountCents, 2000);
+
+        const oneTime = store.processBillingEvent({
+          eventId: 'evt_brl_co',
+          eventType: 'checkout.completed',
+          customerEmail: 'brl@example.com',
+          planCode: 'starter_credits',
+          orderId: 'ord_brl_1',
+          orderAmountCents: 1900,
+        });
+        const brlKey = oneTime.apiKey!;
+        const brlRefund = store.processBillingEvent(parsedRefund);
+        assert.equal(brlRefund.action, 'partially_refunded');
+        const expectedDeduct = Math.ceil(5000 * (2000 / 10800));
+        assert.equal(brlRefund.creditsRemaining, 5000 - expectedDeduct);
+        assert.equal(store.inspectApiKey(brlKey).ok, true);
+
+        // (b) Month 3 Pro 50% refund -> deducts 12,500 (NOT 37,500)
+        const m1 = store.processBillingEvent({
+          eventId: 'evt_pro_m1',
+          eventType: 'subscription.paid',
+          customerEmail: 'pro@example.com',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_pro_refund',
+          transactionId: 'tran_pro_m1',
+          orderAmountCents: 4900,
+        });
+        const proKey = m1.apiKey!;
+        store.processBillingEvent({
+          eventId: 'evt_pro_m2',
+          eventType: 'subscription.paid',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_pro_refund',
+          transactionId: 'tran_pro_m2',
+          orderAmountCents: 4900,
+        });
+        store.processBillingEvent({
+          eventId: 'evt_pro_m3',
+          eventType: 'subscription.paid',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_pro_refund',
+          transactionId: 'tran_pro_m3',
+          orderAmountCents: 4900,
+        });
+        const halfRefund = store.processBillingEvent({
+          eventId: 'evt_pro_half_ref',
+          eventType: 'refund.created',
+          subscriptionId: 'sub_pro_refund',
+          transactionAmountPaidCents: 4900,
+          refundAmountCents: 2450, // 50%
+        });
+        assert.equal(halfRefund.action, 'partially_refunded');
+        assert.equal(halfRefund.creditsRemaining, 75000 - 12500);
+        assert.equal(store.inspectApiKey(proKey).ok, true);
+
+        // (c) 10% and 100% single-month refund on active subscription followed by next subscription.paid
+        //     -> key stays active, NO sub:<id> tombstone, receives next 25,000 credits.
+        const mTen = store.processBillingEvent({
+          eventId: 'evt_s1_m1',
+          eventType: 'subscription.paid',
+          customerEmail: 'single@example.com',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_survives',
+          transactionId: 'tran_surv_1',
+          orderAmountCents: 4900,
+        });
+        const surviveKey = mTen.apiKey!;
+        const ref10 = store.processBillingEvent({
+          eventId: 'evt_s1_ref10',
+          eventType: 'refund.created',
+          subscriptionId: 'sub_survives',
+          transactionAmountPaidCents: 4900,
+          refundAmountCents: 490,
+        });
+        assert.equal(ref10.action, 'partially_refunded');
+        assert.equal(ref10.creditsRemaining, 25000 - 2500);
+        assert.equal(store.inspectApiKey(surviveKey).ok, true);
+
+        const ref100 = store.processBillingEvent({
+          eventId: 'evt_s1_ref100',
+          eventType: 'refund.created',
+          subscriptionId: 'sub_survives',
+          transactionAmountPaidCents: 4900,
+          refundAmountCents: 4900,
+        });
+        assert.equal(ref100.action, 'refunded_cycle');
+        assert.equal(ref100.creditsRemaining, 0);
+        assert.equal(store.inspectApiKey(surviveKey).ok, true);
+
+        // Next month's renewal tops up cleanly!
+        const nextMonth = store.processBillingEvent({
+          eventId: 'evt_s1_m2',
+          eventType: 'subscription.paid',
+          planCode: 'pro_monthly',
+          subscriptionId: 'sub_survives',
+          transactionId: 'tran_surv_2',
+          orderAmountCents: 4900,
+        });
+        assert.equal(nextMonth.action, 'topped_up');
+        assert.equal(nextMonth.creditsRemaining, 25000);
+        const inspectedAfter = store.inspectApiKey(surviveKey);
+        assert.equal(inspectedAfter.ok, true);
+        if (inspectedAfter.ok) assert.equal(inspectedAfter.creditsRemaining, 25000);
+
+        // Verify NO sub:<id> tombstone was written for refund.created, even on out-of-order refund.
+        store.processBillingEvent({
+          eventId: 'evt_ooo_sub_refund',
+          eventType: 'refund.created',
+          subscriptionId: 'sub_ooo_no_tombstone',
+          transactionId: 'tran_ooo_bad',
+        });
+        const rawDb = new DatabaseSync(dbPath, { readOnly: true });
+        try {
+          const subTombs = rawDb
+            .prepare("SELECT ref_key FROM revoked_orders WHERE ref_key LIKE 'sub:%'")
+            .all() as Array<{ ref_key: string }>;
+          assert.equal(subTombs.length, 0);
+          const txTombs = rawDb
+            .prepare("SELECT ref_key FROM revoked_orders WHERE ref_key = 'tx:tran_ooo_bad'")
+            .all() as Array<{ ref_key: string }>;
+          assert.equal(txTombs.length, 1);
+        } finally {
+          rawDb.close();
+        }
+      } finally {
+        store.close();
+      }
+    });
+  });
 });
 
 describe('Creem adapter', () => {
@@ -422,6 +677,48 @@ describe('Creem adapter', () => {
     assert.equal(parsedB.orderId, 'ord_1');
     assert.equal(parsedB.amountCents, 1900);
     assert.equal(parsedB.refundAmountCents, 1900);
+
+    // Extract transactionId from all 4 supported Creem shapes and transactionAmountPaidCents priority.
+    assert.equal(
+      parseCreemWebhookEvent({
+        id: 'evt_tx_1',
+        eventType: 'subscription.paid',
+        object: { id: 'sub_1', last_transaction_id: 'tran_a' },
+      }).transactionId,
+      'tran_a',
+    );
+    assert.equal(
+      parseCreemWebhookEvent({
+        id: 'evt_tx_2',
+        eventType: 'refund.created',
+        object: { transaction: { id: 'tran_b', amount_paid: 10800, amount: 10000 }, order: { amount_paid: 9900, amount: 9000 } },
+      }).transactionAmountPaidCents,
+      10800,
+    );
+    assert.equal(
+      parseCreemWebhookEvent({
+        id: 'evt_tx_3',
+        eventType: 'checkout.completed',
+        object: { order: { id: 'ord_3', transaction: 'tran_c', amount_paid: 2100, amount: 1900 } },
+      }).transactionId,
+      'tran_c',
+    );
+    assert.equal(
+      parseCreemWebhookEvent({
+        id: 'evt_tx_4',
+        eventType: 'checkout.completed',
+        object: { order: { id: 'ord_4', amount_paid: 2100, amount: 1900 } },
+      }).transactionAmountPaidCents,
+      2100,
+    );
+    assert.equal(
+      parseCreemWebhookEvent({
+        id: 'evt_tx_5',
+        eventType: 'subscription.paid',
+        object: { id: 'sub_5', last_transaction: { id: 'tran_d' } },
+      }).transactionId,
+      'tran_d',
+    );
   });
 
   it('creates checkout session against test API when key starts with creem_test_', async () => {
@@ -480,8 +777,10 @@ describe('delivery dispatcher', () => {
   it('dispatches via delivery webhook without leaking plaintext key in returned note', async () => {
     const secretKey = 'bti_live_abcdef0123456789abcdef0123456789';
     let deliveredPayload: Record<string, unknown> = {};
+    let seenSignal: AbortSignal | undefined;
     const mockFetch: typeof globalThis.fetch = async (_url, init) => {
       deliveredPayload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      seenSignal = init?.signal ?? undefined;
       return new Response('ok', { status: 200 });
     };
 
@@ -499,6 +798,7 @@ describe('delivery dispatcher', () => {
     );
     assert.equal(res.status, 'delivered');
     assert.equal(deliveredPayload['apiKey'], secretKey);
+    assert.ok(seenSignal instanceof AbortSignal);
     assert.ok(!res.note.includes(secretKey));
   });
 });

@@ -47,7 +47,11 @@
    sudo nano /etc/brazil-trade-intel/env
    ```
    至少填入：`PUBLIC_BASE_URL`、`RESEND_API_KEY`（或 `DELIVERY_WEBHOOK_URL` — 生产环境未配置时 `/webhooks/creem` 对新铸 Key 事件会 fail-closed 返回 `503`）、`ADMIN_TOKEN`（保护 `GET /v1/admin/stats`）、`NTFY_TOPIC`。Creem 变量先填沙箱占位，下一步替换。
-3. 安装 systemd 与 Caddy HTTPS 反代：
+3. 配置域名 DNS 与发信域名验证（**切 `creem_live_` 前必须完成**）：
+   - **(a) DNS 指向首尔服务器**：在域名 DNS 控制台添加 `A`（及如有则 `AAAA`）记录，将你的正式域名（如 `api.yourdomain.com`）指向首尔服务器公网 IP，等待解析生效。
+   - **(b) 替换 Caddy 占位域名**：编辑 `deploy/brazil-trade-intel.caddy`，将模板中的 `api.braziltradeintel.com` 占位符替换为真实上线域名，再复制到 `/etc/caddy/conf.d/brazil-trade-intel.caddy`。
+   - **(c) Resend 发信域名校验**：若使用 Resend 派发 API Key，在 Resend 控制台添加并验证发信域名对应的 **SPF 与 DKIM DNS 记录**（确保状态为 `Verified`），并在 `/etc/brazil-trade-intel/env` 中将 `RESEND_FROM` 设为已验证域名下的发件地址。务必在切换到 `creem_live_` 前完成验证，避免首单邮件进垃圾箱或投递失败。
+4. 安装 systemd 与 Caddy HTTPS 反代：
    ```bash
    sudo cp deploy/brazil-trade-intel.service /etc/systemd/system/
    sudo cp deploy/brazil-trade-intel-monitor.service /etc/systemd/system/

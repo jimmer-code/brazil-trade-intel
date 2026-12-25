@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { fetchBcbFxSnapshot } from '../src/connectors/bcb.ts';
 import { createHttpClient } from '../src/connectors/http.ts';
@@ -28,6 +29,7 @@ export interface MonitorOptions {
   selfTest?: boolean;
   dryRun?: boolean;
   simulateAlert?: boolean;
+  allowDryRunDelivery?: boolean;
   checkFx?: boolean;
   latencyThresholdMs?: number;
   ntfyServerUrl?: string;
@@ -204,7 +206,7 @@ export async function runMonitor(options: MonitorOptions = {}): Promise<MonitorS
       }
     }
 
-    // 3. Optional SQLite DB file readability check
+    // 3. Optional SQLite DB file readability & delivery_outbox pending check
     if (effectiveDbPath) {
       const t0 = Date.now();
       try {
@@ -222,6 +224,47 @@ export async function runMonitor(options: MonitorOptions = {}): Promise<MonitorS
           latencyMs: Date.now() - t0,
           detail: err instanceof Error ? err.message : 'stat_failed',
         });
+      }
+
+      const tOutbox = Date.now();
+      let roDb: DatabaseSync | null = null;
+      try {
+        roDb = new DatabaseSync(effectiveDbPath, { readOnly: true });
+        const row = roDb
+          .prepare(
+            `SELECT
+              COALESCE(SUM(CASE WHEN status IN ('pending', 'failed', 'dry_run') THEN 1 ELSE 0 END), 0) AS total_unsent,
+              COALESCE(SUM(CASE WHEN status IN ('pending', 'failed') THEN 1 ELSE 0 END), 0) AS pending_or_failed,
+              COALESCE(SUM(CASE WHEN status = 'dry_run' THEN 1 ELSE 0 END), 0) AS dry_run_count
+            FROM delivery_outbox`,
+          )
+          .get() as { total_unsent: number; pending_or_failed: number; dry_run_count: number } | undefined;
+        const totalUnsent = Number(row?.total_unsent ?? 0);
+        const pendingOrFailed = Number(row?.pending_or_failed ?? 0);
+        const dryRunCount = Number(row?.dry_run_count ?? 0);
+        const flaggedCount = options.allowDryRunDelivery ? pendingOrFailed : totalUnsent;
+        checks.push({
+          name: 'pending_deliveries',
+          ok: flaggedCount === 0,
+          latencyMs: Date.now() - tOutbox,
+          detail:
+            flaggedCount === 0
+              ? `ok (pending_or_failed=${pendingOrFailed}, dry_run=${dryRunCount})`
+              : `unsent=${flaggedCount} (pending_or_failed=${pendingOrFailed}, dry_run=${dryRunCount})`,
+        });
+      } catch (err) {
+        checks.push({
+          name: 'pending_deliveries',
+          ok: false,
+          latencyMs: Date.now() - tOutbox,
+          detail: err instanceof Error ? err.message : 'outbox_query_failed',
+        });
+      } finally {
+        try {
+          roDb?.close();
+        } catch {
+          // Ignore close failure.
+        }
       }
     }
 
@@ -330,6 +373,8 @@ function parseArgs(argv: readonly string[]): MonitorOptions {
       opts.dryRun = true;
     } else if (arg === '--simulate-alert') {
       opts.simulateAlert = true;
+    } else if (arg === '--allow-dry-run') {
+      opts.allowDryRunDelivery = true;
     } else if (arg === '--check-fx') {
       opts.checkFx = true;
     }

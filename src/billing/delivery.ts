@@ -24,6 +24,7 @@ export interface DeliveryResult {
 }
 
 const DEFAULT_RESEND_FROM = 'Brazil Trade Intel <keys@braziltradeintel.com>';
+export const DELIVERY_TIMEOUT_MS = 8_000;
 
 function escapeHtml(text: string): string {
   return text
@@ -66,6 +67,7 @@ export async function dispatchApiKeyDelivery(
           planCode: payload.planCode,
           creditsGranted: payload.creditsGranted,
         }),
+        signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
       });
       if (!res.ok) {
         return {
@@ -118,6 +120,7 @@ export async function dispatchApiKeyDelivery(
           ].join('\n'),
           html: `<p>Thank you for subscribing to <strong>Brazil Trade Intel</strong>.</p><p><strong>Plan:</strong> ${safePlan}<br><strong>Credits granted:</strong> ${payload.creditsGranted.toLocaleString('en-US')}</p><p><strong>API Key:</strong> <code>${safeKey}</code></p><p>Send this key in the <code>x-api-key</code> or <code>Authorization: Bearer</code> header. Store it securely — we only store a SHA-256 hash.</p>`,
         }),
+        signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
       });
       if (!res.ok) {
         return {

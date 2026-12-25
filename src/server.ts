@@ -819,6 +819,17 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       throw err;
     }
 
+    if (result.action === 'delivery_in_progress') {
+      sendJson(res, 503, {
+        ok: false,
+        error: 'delivery_in_progress',
+        message: 'API key delivery is currently in progress; webhook should be retried.',
+        eventType: result.eventType,
+        keyPrefix: result.keyPrefix,
+      });
+      return { keyPrefix: result.keyPrefix, note: 'delivery_in_progress_503' };
+    }
+
     // Dispatch minted/rotated key out-of-band; NEVER return plaintext apiKey in webhook HTTP response.
     let deliveryNote: string | undefined;
     if (result.apiKey && result.customerEmail && result.keyPrefix && result.planCode && result.creditsGranted) {

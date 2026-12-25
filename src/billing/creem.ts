@@ -178,6 +178,8 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
   const customer = asRecord(obj['customer']);
   const metadata = asRecord(obj['metadata']) ?? asRecord(asRecord(obj['order'])?.['metadata']) ?? asRecord(root['metadata']);
   const orderObj = asRecord(obj['order']);
+  const txObj = asRecord(obj['transaction']);
+  const lastTxObj = asRecord(obj['last_transaction']);
 
   const customerEmail =
     readString(customer?.['email']) ??
@@ -203,8 +205,20 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
     readString(obj['subscription_id']) ??
     (eventType.startsWith('subscription.') ? readString(obj['id']) : null);
 
+  const transactionId =
+    readString(obj['last_transaction_id']) ??
+    readString(txObj?.['id']) ??
+    readIdOrObjectId(orderObj?.['transaction']) ??
+    readString(lastTxObj?.['id']);
+
+  const transactionAmountPaidCents =
+    readInteger(txObj?.['amount_paid']) ??
+    readInteger(txObj?.['amount']) ??
+    readInteger(orderObj?.['amount_paid']) ??
+    readInteger(orderObj?.['amount']);
+
   const orderAmountCents =
-    readInteger(orderObj?.['amount']) ??
+    transactionAmountPaidCents ??
     (eventType === 'refund.created' ? null : readInteger(obj['amount']));
 
   const refundAmountCents =
@@ -215,6 +229,7 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
 
   const currencyRaw =
     readString(orderObj?.['currency']) ??
+    readString(txObj?.['currency']) ??
     readString(obj['currency']);
   const currency = currencyRaw ? currencyRaw.toUpperCase() : null;
 
@@ -226,8 +241,10 @@ export function parseCreemWebhookEvent(payload: unknown): BillingEventInput {
     productId,
     orderId,
     subscriptionId,
+    transactionId,
     amountCents,
     orderAmountCents,
+    transactionAmountPaidCents,
     refundAmountCents,
     currency,
   };

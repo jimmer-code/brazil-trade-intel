@@ -297,6 +297,78 @@ describe('Apify PPE Actor, Standby MCP, Monitor & Signal Kit', () => {
     assert.equal(limitRes.chargeLimitReached, true);
     assert.equal(limitRes.itemsProcessed, 1);
     assert.equal(limitRes.totalChargedUsd, 0.004);
+
+    // HIGH 1a: apify@3.8.0 { chargedCount: 1, eventChargeLimitReached: true }
+    // -> must push 1 row, record $0.004, then stop before item 2.
+    let exactHitCalls = 0;
+    const exactHitPushed: unknown[] = [];
+    const exactHitRuntime: ApifyActorRuntime = {
+      async init() {},
+      async getInput() {
+        return {
+          items: [
+            { fobUsd: 25, destinationUf: 'SP', usdBrlRate: 5.5 },
+            { fobUsd: 40, destinationUf: 'PA', usdBrlRate: 5.5 },
+          ],
+        };
+      },
+      async charge() {
+        exactHitCalls++;
+        return { chargedCount: 1, eventChargeLimitReached: true };
+      },
+      async pushData(item) {
+        exactHitPushed.push(item);
+      },
+      async exit() {},
+    };
+    const exactHitRes = await runApifyActor({
+      mode: 'batch',
+      simulate: true,
+      runtime: exactHitRuntime,
+      http: createMockHttp(),
+    });
+    assert.equal(exactHitCalls, 1);
+    assert.equal(exactHitRes.mode, 'batch');
+    assert.equal(exactHitRes.chargeLimitReached, true);
+    assert.equal(exactHitRes.itemsProcessed, 1);
+    assert.equal(exactHitPushed.length, 1);
+    assert.equal(exactHitRes.totalChargedUsd, 0.004);
+
+    // HIGH 1b: { chargedCount: 0, eventChargeLimitReached: true }
+    // -> must push 0 rows and record $0.
+    let zeroChargeCalls = 0;
+    const zeroChargePushed: unknown[] = [];
+    const zeroChargeRuntime: ApifyActorRuntime = {
+      async init() {},
+      async getInput() {
+        return {
+          items: [
+            { fobUsd: 25, destinationUf: 'SP', usdBrlRate: 5.5 },
+            { fobUsd: 40, destinationUf: 'PA', usdBrlRate: 5.5 },
+          ],
+        };
+      },
+      async charge() {
+        zeroChargeCalls++;
+        return { chargedCount: 0, eventChargeLimitReached: true };
+      },
+      async pushData(item) {
+        zeroChargePushed.push(item);
+      },
+      async exit() {},
+    };
+    const zeroChargeRes = await runApifyActor({
+      mode: 'batch',
+      simulate: true,
+      runtime: zeroChargeRuntime,
+      http: createMockHttp(),
+    });
+    assert.equal(zeroChargeCalls, 1);
+    assert.equal(zeroChargeRes.mode, 'batch');
+    assert.equal(zeroChargeRes.chargeLimitReached, true);
+    assert.equal(zeroChargeRes.itemsProcessed, 0);
+    assert.equal(zeroChargePushed.length, 0);
+    assert.equal(zeroChargeRes.totalChargedUsd, 0);
   });
 
   it('bills exact itemized PPE events in batch mode and respects include* toggles', async () => {
@@ -449,6 +521,55 @@ describe('Apify PPE Actor, Standby MCP, Monitor & Signal Kit', () => {
     });
     assert.equal(standalonePayload.priority, 'high');
     assert.ok(standalonePayload.message.includes('healthz: status=503'));
+
+    // HIGH 2: monitor flags failed delivery_outbox rows when --db-path is checked.
+    const { createAppServer } = await import('../src/server.ts');
+    const outboxDir = mkdtempSync(join(tmpdir(), 'bti-monitor-outbox-'));
+    const outboxDb = join(outboxDir, 'billing.sqlite');
+    const app = createAppServer({ dbPath: outboxDb });
+    try {
+      await new Promise<void>(res => app.server.listen(0, '127.0.0.1', res));
+      const addr = app.server.address();
+      assert.ok(addr && typeof addr === 'object');
+      const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+      app.store.processBillingEvent({
+        eventId: 'evt_mon_failed_1',
+        eventType: 'checkout.completed',
+        customerEmail: 'mon@example.com',
+        planCode: 'starter_credits',
+        orderId: 'ord_mon_failed_1',
+      });
+      app.store.updateDeliveryStatus('evt_mon_failed_1', {
+        status: 'failed',
+        provider: 'resend',
+        lastError: 'timeout',
+      });
+
+      const failedSummary = await runMonitor({ baseUrl, dbPath: outboxDb, dryRun: true });
+      assert.equal(failedSummary.ok, false);
+      const pendingCheck = failedSummary.checks.find(c => c.name === 'pending_deliveries');
+      assert.ok(pendingCheck);
+      assert.equal(pendingCheck.ok, false);
+      assert.ok(pendingCheck.detail.includes('pending_or_failed=1'));
+      assert.ok(failedSummary.alertPayload?.message.includes('pending_deliveries'));
+
+      // Once marked dry_run, default check still flags it, while allowDryRunDelivery passes.
+      app.store.updateDeliveryStatus('evt_mon_failed_1', { status: 'dry_run', provider: 'none' });
+      const dryRunFlagged = await runMonitor({ baseUrl, dbPath: outboxDb, dryRun: true });
+      assert.equal(dryRunFlagged.checks.find(c => c.name === 'pending_deliveries')?.ok, false);
+      const dryRunAllowed = await runMonitor({
+        baseUrl,
+        dbPath: outboxDb,
+        dryRun: true,
+        allowDryRunDelivery: true,
+      });
+      assert.equal(dryRunAllowed.ok, true);
+      assert.equal(dryRunAllowed.checks.find(c => c.name === 'pending_deliveries')?.ok, true);
+    } finally {
+      await app.close();
+      rmSync(outboxDir, { recursive: true, force: true });
+    }
   });
 
   it('generates offline daily signal JSON with zero URL in post body and self-contained SVG', async () => {

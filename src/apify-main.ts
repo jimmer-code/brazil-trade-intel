@@ -355,6 +355,19 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+function buildActualBilling(
+  requested: ItemizedPpeBilling,
+  chargedEvents: PpeChargeItem[],
+): ItemizedPpeBilling {
+  if (chargedEvents.length === requested.events.length && chargedEvents.every((ev, i) => ev.count === requested.events[i]?.count)) {
+    return requested;
+  }
+  return {
+    events: chargedEvents,
+    totalUsd: roundUsd(chargedEvents.reduce((sum, ev) => sum + ev.totalUsd, 0)),
+  };
+}
+
 async function chargeItemized(
   runtime: ApifyActorRuntime,
   billing: ItemizedPpeBilling,
@@ -366,18 +379,32 @@ async function chargeItemized(
   const chargedEvents: PpeChargeItem[] = [];
   for (const ev of billing.events) {
     const chargeRes = (await runtime.charge({ eventName: ev.eventName, count: ev.count })) as
-      | { eventChargeLimitReached?: boolean }
+      | { chargedCount?: number; eventChargeLimitReached?: boolean }
       | null
       | undefined;
-    if (chargeRes?.eventChargeLimitReached === true) {
+    const eventLimitReached = chargeRes?.eventChargeLimitReached === true;
+    const chargedCount =
+      typeof chargeRes?.chargedCount === 'number' && Number.isFinite(chargeRes.chargedCount)
+        ? Math.max(0, chargeRes.chargedCount)
+        : eventLimitReached
+          ? 0
+          : ev.count;
+    if (chargedCount > 0) {
+      const chargedItem: PpeChargeItem = {
+        ...ev,
+        count: chargedCount,
+        totalUsd: roundUsd(ev.unitPriceUsd * chargedCount),
+      };
+      ledger.push({
+        ...chargedItem,
+        source,
+        timestamp: ts,
+      });
+      chargedEvents.push(chargedItem);
+    }
+    if (chargedCount === 0 || eventLimitReached) {
       return { limitReached: true, chargedEvents };
     }
-    ledger.push({
-      ...ev,
-      source,
-      timestamp: ts,
-    });
-    chargedEvents.push(ev);
   }
   return { limitReached: false, chargedEvents };
 }
@@ -470,14 +497,15 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
             const evaluation = await evaluateBrazilTrade(prepared, { http: options.http, now });
             const ppeBilling = computeItemizedPpeEvents(evaluation);
             const chargeOutcome = await chargeItemized(runtime, ppeBilling, ledger, 'standby_rest', now);
-            if (chargeOutcome.limitReached) {
+            if (chargeOutcome.chargedEvents.length === 0 && chargeOutcome.limitReached) {
               sendJson(res, 402, {
                 error: 'charge_limit_reached',
                 message: 'Apify pay-per-event charge limit reached.',
               });
               return;
             }
-            sendJson(res, 200, { ...evaluation, ppeBilling }, buildBillingHeaders(ppeBilling));
+            const actualBilling = buildActualBilling(ppeBilling, chargeOutcome.chargedEvents);
+            sendJson(res, 200, { ...evaluation, ppeBilling: actualBilling }, buildBillingHeaders(actualBilling));
             return;
           }
 
@@ -568,7 +596,7 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
               const evaluation = await evaluateBrazilTrade(effectiveInput, { http: options.http, now });
               const ppeBilling = computeItemizedPpeEvents(evaluation);
               const chargeOutcome = await chargeItemized(runtime, ppeBilling, ledger, 'standby_mcp', now);
-              if (chargeOutcome.limitReached) {
+              if (chargeOutcome.chargedEvents.length === 0 && chargeOutcome.limitReached) {
                 sendJson(res, 402, {
                   jsonrpc: '2.0',
                   id,
@@ -577,7 +605,8 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
                 return;
               }
 
-              const output = { ...evaluation, ppeBilling };
+              const actualBilling = buildActualBilling(ppeBilling, chargeOutcome.chargedEvents);
+              const output = { ...evaluation, ppeBilling: actualBilling };
               sendJson(
                 res,
                 200,
@@ -590,7 +619,7 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
                     isError: false,
                   },
                 },
-                buildBillingHeaders(ppeBilling),
+                buildBillingHeaders(actualBilling),
               );
               return;
             }
@@ -665,13 +694,18 @@ export async function runApifyActor(options: RunApifyActorOptions = {}): Promise
       const evaluation = await evaluateBrazilTrade(prepared, { http: options.http, now });
       const ppeBilling = computeItemizedPpeEvents(evaluation);
       const chargeOutcome = await chargeItemized(runtime, ppeBilling, ledger, 'batch', now);
+      if (chargeOutcome.chargedEvents.length === 0 && chargeOutcome.limitReached) {
+        chargeLimitReached = true;
+        break;
+      }
+      const actualBilling = buildActualBilling(ppeBilling, chargeOutcome.chargedEvents);
+      const record = { ...evaluation, ppeBilling: actualBilling };
+      await runtime.pushData(record);
+      results.push(record);
       if (chargeOutcome.limitReached) {
         chargeLimitReached = true;
         break;
       }
-      const record = { ...evaluation, ppeBilling };
-      await runtime.pushData(record);
-      results.push(record);
     } catch (err) {
       const errorPayload = err instanceof ValidationError
         ? err.toJSON()

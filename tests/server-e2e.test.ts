@@ -37,6 +37,7 @@ async function startTestServer(overrides: {
   creemFetch?: typeof globalThis.fetch;
   deliveryFetch?: typeof globalThis.fetch;
   deliveryWebhookUrl?: string;
+  now?: () => Date;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bti-server-e2e-'));
   const dbPath = join(dir, 'billing.sqlite');
@@ -58,6 +59,7 @@ async function startTestServer(overrides: {
     creemFetch: overrides.creemFetch,
     delivery: overrides.deliveryWebhookUrl ? { deliveryWebhookUrl: overrides.deliveryWebhookUrl } : {},
     deliveryFetch: overrides.deliveryFetch,
+    now: overrides.now,
     demoRateLimitMax: overrides.demoRateLimitMax,
     checkoutRateLimitMax: overrides.checkoutRateLimitMax,
   });
@@ -236,6 +238,77 @@ describe('commercial HTTP + MCP server', () => {
       assert.equal(secondJson.idempotent, true);
     } finally {
       await flaky.cleanup();
+    }
+
+    // HIGH 2: duplicate event_id while outbox is fresh pending (< 30s) returns 503 delivery_in_progress;
+    // once stale (>= 30s), rotates key hash atomically without adding credits and re-delivers.
+    let clockMs = Date.parse('2026-06-01T12:00:00.000Z');
+    const staleDelivered: string[] = [];
+    const pendingCtx = await startTestServer({
+      now: () => new Date(clockMs),
+      deliveryWebhookUrl: 'https://mock-delivery.local/key',
+      deliveryFetch: async (_url, init) => {
+        const parsed = JSON.parse(String(init?.body)) as { apiKey: string };
+        staleDelivered.push(parsed.apiKey);
+        return new Response('ok', { status: 200 });
+      },
+    });
+    try {
+      const raw = JSON.stringify({
+        id: 'evt_pending_1',
+        eventType: 'checkout.completed',
+        object: {
+          customer: { email: 'pending@acme.com' },
+          order: { id: 'ord_pending_1', amount: 1900, currency: 'USD' },
+          product: { id: 'prod_starter_test' },
+          metadata: { plan_code: 'starter_credits' },
+        },
+      });
+      const sig = sign(raw, pendingCtx.webhookSecret);
+
+      // Simulate an in-flight delivery created at T=0 with outbox status still 'pending'.
+      const firstMinted = pendingCtx.store.processBillingEvent({
+        eventId: 'evt_pending_1',
+        eventType: 'checkout.completed',
+        customerEmail: 'pending@acme.com',
+        planCode: 'starter_credits',
+        orderId: 'ord_pending_1',
+        orderAmountCents: 1900,
+      });
+      const originalKey = firstMinted.apiKey!;
+
+      // Fresh pending (10s later) -> MUST return 503 delivery_in_progress (NOT 200 duplicate).
+      clockMs += 10_000;
+      const freshRetry = await fetch(`${pendingCtx.baseUrl}/webhooks/creem`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'creem-signature': sig },
+        body: raw,
+      });
+      assert.equal(freshRetry.status, 503);
+      const freshJson = (await freshRetry.json()) as { ok: boolean; error: string };
+      assert.equal(freshJson.ok, false);
+      assert.equal(freshJson.error, 'delivery_in_progress');
+      assert.equal(staleDelivered.length, 0);
+
+      // Stale pending (35s after T=0) -> rotates key hash without adding credits and delivers!
+      clockMs += 25_000;
+      const staleRetry = await fetch(`${pendingCtx.baseUrl}/webhooks/creem`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'creem-signature': sig },
+        body: raw,
+      });
+      assert.equal(staleRetry.status, 200);
+      const staleJson = (await staleRetry.json()) as { action: string; creditsRemaining: number };
+      assert.equal(staleJson.action, 'redelivery_rotated');
+      assert.equal(staleJson.creditsRemaining, 5000);
+      assert.equal(staleDelivered.length, 1);
+      assert.notEqual(staleDelivered[0], originalKey);
+      assert.equal(pendingCtx.store.inspectApiKey(originalKey).ok, false);
+      assert.equal(pendingCtx.store.inspectApiKey(staleDelivered[0]).ok, true);
+      assert.equal(pendingCtx.store.getStats().totalCreditsGranted, 5000);
+      assert.equal(pendingCtx.store.getStats().pendingDeliveries, 0);
+    } finally {
+      await pendingCtx.cleanup();
     }
   });
 
