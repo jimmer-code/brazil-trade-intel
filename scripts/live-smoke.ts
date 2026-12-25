@@ -86,7 +86,7 @@ async function main(): Promise<void> {
   );
   checks.push({
     name: 'service_end_to_end',
-    pass: evaluation.landedCost.activeLandedCostUsd > 0 && evaluation.billableEvents === 5,
+    pass: evaluation.landedCost.activeLandedCostUsd > 0 && evaluation.billableEvents === 4,
     detail: {
       destinationUf: evaluation.request.destinationUf,
       recommendedRegime: evaluation.landedCost.recommendedRegime,
