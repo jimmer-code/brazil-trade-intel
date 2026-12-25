@@ -585,7 +585,7 @@ describe('Apify PPE Actor, Standby MCP, Monitor & Signal Kit', () => {
       assert.ok(svg.includes('viewBox="0 0 1200 675"'));
       assert.ok(svg.includes('$48.19'));
       assert.ok(svg.includes('$49.38'));
-      assert.ok(svg.includes('braziltradeintel.com'));
+      assert.ok(svg.includes('br.acity.me'));
       assert.ok(!svg.includes('fonts.googleapis.com'));
       assert.ok(!svg.includes('<image'));
     } finally {

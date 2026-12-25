@@ -37,7 +37,7 @@ export interface DailySignalPostPayload {
   automated: true;
   automatedReminder: string;
   hasUrlInBody: false;
-  watermarkDomain: 'braziltradeintel.com';
+  watermarkDomain: 'br.acity.me';
   text: string;
   mediaPath: 'artifacts/daily-signal-card.svg';
   generatedAt: string;
@@ -148,7 +148,7 @@ export function renderDailySignalSvg(data: DailySignalData): string {
 
   <!-- Footer -->
   <text x="48" y="640" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Sources: BCB SGS PTAX · Frankfurter FX · MDIC Comex Stat · Lei 15.502/2026 RTS</text>
-  <text x="1152" y="640" text-anchor="end" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">braziltradeintel.com</text>
+  <text x="1152" y="640" text-anchor="end" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">br.acity.me</text>
 </svg>
 `;
 }
@@ -263,7 +263,7 @@ export async function generateDailySignal(options: {
     automated: true,
     automatedReminder: 'Keep X automated account label enabled on @JimmerAI; never paste outbound URLs in the post body.',
     hasUrlInBody: false,
-    watermarkDomain: 'braziltradeintel.com',
+    watermarkDomain: 'br.acity.me',
     text,
     mediaPath: 'artifacts/daily-signal-card.svg',
     generatedAt,
