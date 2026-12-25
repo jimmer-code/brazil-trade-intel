@@ -242,21 +242,21 @@ export async function generateDailySignal(options: {
     cliffMessage: cliff?.message ?? 'Shopee BR R$80 fee tier jump detected.',
   };
 
-  // Strictly NO URL or domain inside the X post text (avoid X's 13x outbound URL penalty).
+  // Strictly NO URL or domain inside the X post text (avoid X's 13x outbound URL penalty),
+  // and keep strictly <= 280 characters for standard X posting limits.
   const text = [
     `Brazil cross-border signal (${date}):`,
     ``,
     `• USD/BRL PTAX: ${dataSnapshot.usdBrlRate.toFixed(4)} | CNY/BRL: ${dataSnapshot.cnyBrlRate.toFixed(4)}`,
-    `• $40 CIF sample under Lei 15.502/2026 Remessa Conforme:`,
-    `  - SP (${dataSnapshot.spIcmsPct}% ICMS): $${dataSnapshot.spLandedUsd.toFixed(2)} (R$ ${dataSnapshot.spLandedBrl.toFixed(2)})`,
-    `  - PA (${dataSnapshot.paIcmsPct}% ICMS): $${dataSnapshot.paLandedUsd.toFixed(2)} (R$ ${dataSnapshot.paLandedBrl.toFixed(2)})`,
-    `• NCM 3304 (China to Brazil) Comex Stat: ${fmtSignedPct(dataSnapshot.comexMomPct)} MoM / ${fmtSignedPct(dataSnapshot.comexYoyPct)} YoY`,
-    `• Shopee BR cliff: pricing at R$ ${dataSnapshot.cliffSamplePriceBrl.toFixed(0)} crosses the R$ ${dataSnapshot.cliffThresholdBrl.toFixed(0)} fee jump — test R$ ${dataSnapshot.cliffRecommendedBelowBrl.toFixed(2)} first.`,
+    `• $40 CIF (Lei 15.502/2026): SP $${dataSnapshot.spLandedUsd.toFixed(2)} vs PA $${dataSnapshot.paLandedUsd.toFixed(2)}`,
+    `• NCM 3304 (CN->BR): ${fmtSignedPct(dataSnapshot.comexYoyPct)} YoY`,
+    `• Shopee BR cliff: R$${dataSnapshot.cliffSamplePriceBrl.toFixed(0)} hits R$${dataSnapshot.cliffThresholdBrl.toFixed(0)} jump — test R$${dataSnapshot.cliffRecommendedBelowBrl.toFixed(2)}`,
     ``,
-    `Data chart attached. Zero-PII official public data.`,
+    `Chart attached. Official public data.`,
   ].join('\n');
 
   assertNoUrlInPostText(text);
+  assert.ok(text.length <= 280, `X post body exceeded 280 chars (${text.length})`);
 
   const payload: DailySignalPostPayload = {
     account: '@JimmerAI',
