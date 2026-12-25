@@ -1,13 +1,5 @@
 import { readFileSync } from 'node:fs';
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
+import { BASE_CSS, BRAND_MARK_SVG, escapeHtml } from './theme.ts';
 
 let cachedAppsScript: string | null = null;
 
@@ -18,169 +10,231 @@ function loadAppsScriptTemplate(): string {
   return cachedAppsScript;
 }
 
+// Sample rows for the spreadsheet preview. Outputs are the real engine results at the
+// reference FX (R$ 5.50) with the formula's default freight of $5.
+const SAMPLE_ROWS: ReadonlyArray<{ sku: string; fob: string; uf: string; price: string; landed: string; cliff: string; warn: boolean }> = [
+  { sku: 'LED lamp · Shopee', fob: '15.00', uf: 'SP', price: '199.00', landed: '$24.10 | (R$132.53) | RTS | ICMS 17% | Margin 9.3%', cliff: 'Crossed Shopee R$100 fee cliff: fixed fee is R$20.00/item', warn: true },
+  { sku: 'Phone case · ML', fob: '12.00', uf: 'RJ', price: '159.00', landed: '$20.48 | (R$112.65) | RTS | ICMS 17% | Margin 17.1%', cliff: 'Crossed Mercado Livre R$79 free-shipping cliff', warn: true },
+  { sku: 'Hair clip · TikTok', fob: '9.00', uf: 'MG', price: '119.00', landed: '$16.87 | (R$92.77) | RTS | ICMS 17% | Margin 5.0%', cliff: 'Above TikTok Shop R$50 tier: fee shifts to 6% + R$6.00', warn: false },
+  { sku: 'Sticker set · Shopee', fob: '8.00', uf: 'PA', price: '79.90', landed: '$16.05 | (R$88.27) | RTS | ICMS 19% | Margin -36.1%', cliff: 'Approaching Shopee R$80 fee cliff', warn: true },
+];
+
+const SHEETS_CSS = `
+    .hero { position: relative; padding: 56px 0 64px; overflow: hidden; }
+    .hero::after {
+      content: ""; position: absolute; width: 560px; height: 560px; right: -140px; top: -160px; pointer-events: none;
+      background: radial-gradient(circle, rgba(242, 194, 48, 0.26), rgba(242, 194, 48, 0) 65%);
+    }
+    .hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 52px; align-items: center; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+      background: var(--yellow-soft); border: 1px solid #efd98a; font-size: 12.5px; font-weight: 700; color: #6b4f00;
+    }
+    .hero h1 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.028em; line-height: 1.05; font-size: clamp(36px, 5vw, 58px); margin: 20px 0 18px; }
+    .lead { font-size: 17px; color: var(--muted); margin: 0 0 28px; max-width: 540px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .status { font-size: 13px; color: var(--green-2); font-weight: 650; min-height: 20px; margin-top: 12px; }
+
+    /* Spreadsheet preview */
+    .sheet { overflow: hidden; }
+    .sheet-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: 12.5px; }
+    .sheet-bar .dots { display: inline-flex; gap: 5px; }
+    .sheet-bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
+    .sheet-bar .file { font-weight: 650; color: var(--muted); }
+    .formula-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
+    .formula-bar .ref { color: var(--subtle); min-width: 26px; }
+    .formula-bar .fx { font-style: italic; color: var(--subtle); font-family: var(--serif); }
+    .formula-bar code { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .formula-bar code b { color: var(--green); }
+    .grid-scroll { overflow-x: auto; }
+    .grid { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    .grid th, .grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 7px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+    .grid thead th { background: var(--paper); color: var(--subtle); font-weight: 600; font-size: 11.5px; text-align: center; }
+    .grid tbody th { background: var(--paper); color: var(--subtle); font-weight: 600; text-align: center; }
+    .grid .col-head td { font-weight: 700; color: var(--ink); background: #faf8f2; }
+    .grid td.n { text-align: right; }
+    .grid td.out { color: var(--green); font-family: var(--mono); font-size: 11.5px; }
+    .grid td.warn { color: #8a5a00; background: rgba(242, 194, 48, 0.12); font-size: 11.5px; }
+    .grid td.ok { color: var(--muted); font-size: 11.5px; }
+    .grid td.selected { box-shadow: inset 0 0 0 2px var(--green-2); background: var(--green-soft); }
+
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: step; }
+    .step { padding: 26px; }
+    .step-num { font-family: var(--serif); font-size: 40px; font-weight: 600; line-height: 1; color: var(--green); }
+    .step h3 { margin: 14px 0 8px; font-size: 17px; }
+    .step p { margin: 0; color: var(--muted); font-size: 14px; }
+    .step code, .panel code { font-size: 12.5px; background: var(--paper-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .panel { padding: 26px; }
+    .panel h3 { margin: 0 0 6px; font-family: var(--serif); font-size: 24px; font-weight: 600; }
+    .panel > p { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+    .table-scroll { overflow-x: auto; }
+    .formula-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .formula-table th, .formula-table td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .formula-table th { color: var(--subtle); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .formula-table td code { background: none; padding: 0; font-size: 12.5px; }
+    .formula-table td:first-child code { color: var(--green); font-weight: 650; }
+    .panel pre.code { font-size: 12px; }
+    .panel pre.code code { background: none; padding: 0; font-size: inherit; }
+
+    .script-section { background: var(--night); color: var(--night-ink); }
+    .script-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+    .script-head h2 { margin: 10px 0 0; font-family: var(--serif); font-weight: 600; font-size: clamp(24px, 3vw, 32px); color: #fff; }
+    .script-head .eyebrow { color: var(--yellow); }
+    .script-head .file { font-family: var(--mono); font-size: 12.5px; color: var(--night-muted); margin-top: 4px; }
+    .script-section pre.code { max-height: 480px; background: #0a120e; }
+
+    @media (max-width: 980px) {
+      .hero-grid, .split { grid-template-columns: minmax(0, 1fr); }
+      .steps { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .hero { padding: 36px 0 48px; }
+      .hero-actions .btn { flex: 1 1 100%; }
+      .nav-links > a { display: none; }
+      .step, .panel { padding: 20px; }
+    }
+    @media (max-width: 340px) { .brand-text { display: none; } }
+`;
+
 export function renderSheetsHtml(): string {
   const scriptSource = loadAppsScriptTemplate();
+
+  const sampleRows = SAMPLE_ROWS.map((row, i) => `
+                <tr>
+                  <th scope="row">${i + 2}</th>
+                  <td>${escapeHtml(row.sku)}</td>
+                  <td class="n">${row.fob}</td>
+                  <td>${row.uf}</td>
+                  <td class="n">${row.price}</td>
+                  <td class="out${i === 1 ? ' selected' : ''}" title="${escapeHtml(row.landed)}">${escapeHtml(row.landed)}</td>
+                  <td class="${row.warn ? 'warn' : 'ok'}" title="${escapeHtml(row.cliff)}">${escapeHtml(row.cliff)}</td>
+                </tr>`).join('');
 
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f5f1e8" />
   <title>Free Google Sheets &amp; Feishu Add-in — Brazil Trade Intel</title>
   <meta name="description" content="Drop =BR_LANDED_COST() and =BR_CLIFF_ALERT() directly into Google Sheets or Feishu/Lark. 50 free calculations per month, zero login, Lei 15.502/2026 &amp; 27 UFs." />
   <meta property="og:title" content="Free Google Sheets Formula for Brazil 2026 Taxes — Brazil Trade Intel" />
   <meta property="og:description" content="=BR_LANDED_COST(25, &quot;PA&quot;, &quot;shopee_br&quot;, 85) &amp; =BR_CLIFF_ALERT() — 50 free SKUs/mo. Instant setup in 60 seconds." />
   <meta name="twitter:card" content="summary" />
-  <style>
-    :root {
-      --bg: #f8fafc; --surface: #ffffff; --ink: #0f172a; --muted: #475569; --subtle: #64748b;
-      --border: #e2e8f0; --border-strong: #cbd5e1; --accent: #047857; --accent-hover: #065f46;
-      --accent-soft: #ecfdf5; --accent-border: #a7f3d0; --code-bg: #0f172a; --code-ink: #e2e8f0;
-      --radius: 12px;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      background: var(--bg); color: var(--ink); line-height: 1.55;
-    }
-    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .container { max-width: 960px; margin: 0 auto; padding: 0 20px; }
-    header {
-      background: #fff; border-bottom: 1px solid var(--border); padding: 14px 0;
-    }
-    .nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); }
-    .brand-mark {
-      width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: #fff;
-      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800;
-    }
-    .nav-links { display: flex; gap: 16px; font-size: 14px; }
-    .nav-links a { color: var(--muted); font-weight: 500; }
-    .hero { padding: 42px 0 24px; }
-    .badge {
-      display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent);
-    }
-    h1 { margin: 14px 0 10px; font-size: clamp(28px, 4.5vw, 40px); line-height: 1.12; letter-spacing: -0.03em; }
-    .lead { color: var(--muted); font-size: 16px; max-width: 680px; margin: 0 0 20px; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center;
-      padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600;
-      border: 1px solid transparent; cursor: pointer; background: var(--accent); color: #fff;
-    }
-    .btn:hover { background: var(--accent-hover); text-decoration: none; }
-    .btn-secondary { background: #fff; color: var(--ink); border-color: var(--border-strong); }
-    .btn-secondary:hover { background: #f1f5f9; }
-    .steps {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 22px 0;
-    }
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px;
-    }
-    .step-num {
-      display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft);
-      color: var(--accent); font-weight: 700; font-size: 13px; align-items: center; justify-content: center;
-      margin-bottom: 8px;
-    }
-    .card h3 { margin: 0 0 6px; font-size: 16px; }
-    .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
-    .script-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      margin-bottom: 10px; flex-wrap: wrap;
-    }
-    pre.code {
-      margin: 0; padding: 16px; border-radius: 10px; background: var(--code-bg);
-      color: var(--code-ink); overflow-x: auto; font-size: 12px; line-height: 1.5; max-height: 460px;
-    }
-    .formula-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
-    .formula-table th, .formula-table td {
-      padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left;
-    }
-    .formula-table th { color: var(--subtle); font-weight: 600; font-size: 12px; }
-    .status { font-size: 13px; color: var(--accent); font-weight: 600; min-height: 20px; }
-    footer {
-      margin-top: 36px; border-top: 1px solid var(--border); padding: 20px 0 32px;
-      font-size: 13px; color: var(--subtle);
-    }
-    @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
-  </style>
+  <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(BRAND_MARK_SVG.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" '))}" />
+  <style>${BASE_CSS}${SHEETS_CSS}</style>
 </head>
 <body>
-  <header>
+  <header class="site-header">
     <div class="container nav">
-      <a href="/" class="brand"><span class="brand-mark">BT</span><span>Brazil Trade Intel</span></a>
+      <a href="/" class="brand">${BRAND_MARK_SVG}<span class="brand-text">Brazil Trade Intel</span></a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="/">EN</a>
-        <a href="/pt">PT-BR</a>
-        <a href="/cn">中文</a>
+        <a href="/#calculator">Calculator</a>
         <a href="/#pricing">Pricing</a>
+        <a href="/#quickstart">API &amp; MCP</a>
+        <span class="lang-switch" aria-label="Language">
+          <a href="/" hreflang="en">EN</a>
+          <a href="/pt" hreflang="pt-BR">PT-BR</a>
+          <a href="/cn" hreflang="zh-CN">中文</a>
+        </span>
       </nav>
     </div>
   </header>
 
-  <main class="container">
+  <main>
     <section class="hero">
-      <span class="badge">Free &bull; 50 SKUs / month &bull; Zero credit card</span>
-      <h1>Google Sheets &amp; Feishu formula for Brazil 2026 taxes.</h1>
-      <p class="lead">
-        Paste one zero-dependency Apps Script into your pricing sheet to get live Lei 15.502/2026 landed costs,
-        27-UF ICMS, and Shopee R$80 / Mercado Livre R$79 cliff warnings directly inside every cell.
-      </p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <button type="button" id="copy-script-btn" class="btn">Copy Apps Script</button>
-        <a href="/#pricing" class="btn btn-secondary">Unlock 5,000 SKUs ($19)</a>
-        <span id="copy-status" class="status" aria-live="polite"></span>
+      <div class="container hero-grid">
+        <div>
+          <span class="badge">Free &bull; 50 SKUs / month &bull; Zero credit card</span>
+          <h1>Brazil 2026 taxes, right inside your pricing sheet.</h1>
+          <p class="lead">
+            Paste one zero-dependency Apps Script into Google Sheets (or call it from Feishu/Lark) to get live
+            Lei 15.502/2026 landed costs, 27-UF ICMS, and Shopee R$80 / Mercado Livre R$79 cliff warnings in every row.
+          </p>
+          <div class="hero-actions">
+            <button type="button" id="copy-script-btn" class="btn btn-primary">Copy Apps Script</button>
+            <a href="/#pricing" class="btn btn-ghost">Unlock 5,000 SKUs ($19)</a>
+          </div>
+          <div id="copy-status" class="status" aria-live="polite"></div>
+        </div>
+
+        <div class="card sheet" role="img" aria-label="Spreadsheet preview: BR_LANDED_COST and BR_CLIFF_ALERT results for four sample SKUs">
+          <div class="sheet-bar"><span class="dots"><i></i><i></i><i></i></span><span class="file">Brazil pricing — Q1</span></div>
+          <div class="formula-bar"><span class="ref">F3</span><span class="fx">fx</span><code>=<b>BR_LANDED_COST</b>(C3, D3, "mercadolivre", E3)</code></div>
+          <div class="grid-scroll">
+            <table class="grid" aria-hidden="true">
+              <colgroup><col style="width:30px" /><col style="width:21%" /><col style="width:10%" /><col style="width:7%" /><col style="width:11%" /><col style="width:31%" /><col /></colgroup>
+              <thead><tr><th></th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>G</th></tr></thead>
+              <tbody>
+                <tr class="col-head"><th scope="row">1</th><td>SKU</td><td>FOB $</td><td>UF</td><td>Price</td><td>BR_LANDED_COST</td><td>BR_CLIFF_ALERT</td></tr>${sampleRows}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="steps" aria-label="3-step setup guide">
-      <div class="card">
-        <div class="step-num">1</div>
-        <h3>Open Apps Script</h3>
-        <p>In Google Sheets, go to <strong>Extensions &rarr; Apps Script</strong>, clear the starter code, and paste the script below. Save.</p>
-      </div>
-      <div class="card">
-        <div class="step-num">2</div>
-        <h3>Set email or API key</h3>
-        <p>Reload the Sheet and open <strong>Brazil Trade Intel &rarr; Set Email (50 free/mo)</strong>. Only a SHA-256 hash is stored on our server.</p>
-      </div>
-      <div class="card">
-        <div class="step-num">3</div>
-        <h3>Run formulas</h3>
-        <p>Type <code>=BR_LANDED_COST(A2, "PA", "shopee_br", D2)</code> or <code>=BR_CLIFF_ALERT(A2, "SP", "mercadolivre", D2)</code> in any row.</p>
+    <section class="section" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">60-second setup</span>
+          <h2>Three steps, no add-on install.</h2>
+        </div>
+        <div class="steps" aria-label="3-step setup guide">
+          <div class="card step">
+            <div class="step-num">1</div>
+            <h3>Open Apps Script</h3>
+            <p>In Google Sheets, go to <strong>Extensions &rarr; Apps Script</strong>, clear the starter code, and paste the script below. Save.</p>
+          </div>
+          <div class="card step">
+            <div class="step-num">2</div>
+            <h3>Set email or API key</h3>
+            <p>Reload the Sheet and open <strong>Brazil Trade Intel &rarr; Set Email (50 free/mo)</strong>. Only a SHA-256 hash is stored on our server.</p>
+          </div>
+          <div class="card step">
+            <div class="step-num">3</div>
+            <h3>Run formulas</h3>
+            <p>Type <code>=BR_LANDED_COST(A2, "PA", "shopee_br", D2)</code> or <code>=BR_CLIFF_ALERT(A2, "SP", "mercadolivre", D2)</code> in any row.</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="card" style="margin-bottom: 20px;">
-      <h3 style="margin-top:0;">Available Formulas</h3>
-      <table class="formula-table">
-        <thead>
-          <tr><th>Formula</th><th>Example</th><th>Returns</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><code>=BR_LANDED_COST(fobUsd, uf, channel, retailPriceBrl, [freightUsd])</code></td>
-            <td><code>=BR_LANDED_COST(25, "PA", "shopee_br", 85)</code></td>
-            <td><code>$37.04 | (R$203.72) | RTS | ICMS 19% | Margin ...</code></td>
-          </tr>
-          <tr>
-            <td><code>=BR_CLIFF_ALERT(fobUsd, uf, channel, retailPriceBrl, [freightUsd])</code></td>
-            <td><code>=BR_CLIFF_ALERT(25, "SP", "mercadolivre", 79)</code></td>
-            <td>Cliff warning or <code>OK - No cliff triggered</code></td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+    <section class="section" style="padding-top: 0;">
+      <div class="container split">
+        <div class="card panel">
+          <h3>Available Formulas</h3>
+          <p>Channels: <code>shopee_br</code> · <code>mercadolivre</code> · <code>tiktok_shop_br</code> · <code>amazon_br</code>. Freight defaults to $5.</p>
+          <div class="table-scroll">
+            <table class="formula-table">
+              <thead>
+                <tr><th>Formula</th><th>Example</th><th>Returns</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>=BR_LANDED_COST(fobUsd, uf, channel, retailPriceBrl, [freightUsd])</code></td>
+                  <td><code>=BR_LANDED_COST(25, "PA", "shopee_br", 85)</code></td>
+                  <td><code>$37.04 | (R$203.72) | RTS | ICMS 19% | Margin ...</code></td>
+                </tr>
+                <tr>
+                  <td><code>=BR_CLIFF_ALERT(fobUsd, uf, channel, retailPriceBrl, [freightUsd])</code></td>
+                  <td><code>=BR_CLIFF_ALERT(25, "SP", "mercadolivre", 79)</code></td>
+                  <td>Cliff warning or <code>OK - No cliff triggered</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-    <section class="card" style="margin-bottom: 20px;">
-      <h3 style="margin-top:0;">Feishu / Lark Bitable (飞书多维表格)</h3>
-      <p style="color: var(--muted); font-size: 13.5px; margin-bottom: 8px;">
-        Add an <strong>Automation / HTTP Request</strong> step sending <code>POST https://br.acity.me/v1/sheets/calc</code>
-        with header <code>content-type: application/json</code> and body:
-      </p>
-      <pre class="code"><code>{
+        <div class="card panel">
+          <h3>Feishu / Lark Bitable (飞书多维表格)</h3>
+          <p>
+            Add an <strong>Automation / HTTP Request</strong> step sending <code>POST https://br.acity.me/v1/sheets/calc</code>
+            with header <code>content-type: application/json</code> and body:
+          </p>
+          <pre class="code"><code>{
   "email": "you@company.com",
   "fobUsd": 25,
   "freightUsd": 5,
@@ -188,23 +242,45 @@ export function renderSheetsHtml(): string {
   "channel": "shopee_br",
   "retailPriceBrl": 85
 }</code></pre>
-      <p style="color: var(--muted); font-size: 13px; margin: 10px 0 0;">
-        Write back <code>$.summary</code> and <code>$.cliffAlert</code> into your table columns. Paid users can replace <code>email</code> with <code>apiKey</code> (or pass <code>x-api-key</code>).
-      </p>
+          <p style="margin: 14px 0 0;">
+            Write back <code>$.summary</code> and <code>$.cliffAlert</code> into your table columns. Paid users can replace <code>email</code> with <code>apiKey</code> (or pass <code>x-api-key</code>).
+          </p>
+        </div>
+      </div>
     </section>
 
-    <section class="card">
-      <div class="script-head">
-        <h3 style="margin:0;">templates/google-sheets-addon.gs</h3>
-        <button type="button" id="copy-script-btn-2" class="btn btn-secondary">Copy Script</button>
+    <section class="section script-section">
+      <div class="container">
+        <div class="script-head">
+          <div>
+            <span class="eyebrow">The whole script</span>
+            <h2>Paste this into Extensions &rarr; Apps Script</h2>
+            <div class="file">templates/google-sheets-addon.gs</div>
+          </div>
+          <button type="button" id="copy-script-btn-2" class="btn btn-accent">Copy Script</button>
+        </div>
+        <pre class="code"><code id="apps-script-source">${escapeHtml(scriptSource)}</code></pre>
       </div>
-      <pre class="code"><code id="apps-script-source">${escapeHtml(scriptSource)}</code></pre>
     </section>
   </main>
 
-  <footer>
+  <footer class="site-footer">
     <div class="container">
-      <strong>Brazil Trade Intel</strong> &bull; Endpoint: <code>POST https://br.acity.me/v1/sheets/calc</code> &bull; Zero plaintext email stored (SHA-256 hash only).
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="/" class="brand">${BRAND_MARK_SVG}<span>Brazil Trade Intel</span></a>
+          <p>Endpoint: <code>POST https://br.acity.me/v1/sheets/calc</code></p>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">/</a>
+          <a href="/pt">/pt</a>
+          <a href="/cn">/cn</a>
+          <a href="/llms.txt">/llms.txt</a>
+          <a href="/openapi.json">/openapi.json</a>
+          <a href="/v1/healthz">/v1/healthz</a>
+        </nav>
+      </div>
+      <p class="compliance">Zero plaintext email stored (SHA-256 hash only).</p>
     </div>
   </footer>
 
@@ -212,13 +288,24 @@ export function renderSheetsHtml(): string {
     (function () {
       var codeEl = document.getElementById('apps-script-source');
       var statusEl = document.getElementById('copy-status');
-      function copyScript() {
+      var copiedMsg = 'Copied! Paste into Extensions -> Apps Script.';
+      function copyScript(ev) {
         var text = codeEl ? codeEl.textContent : '';
+        var btn = ev && ev.currentTarget;
+        function done(msg) {
+          statusEl.textContent = msg;
+          if (btn && msg === copiedMsg) {
+            if (!btn.hasAttribute('data-label')) btn.setAttribute('data-label', btn.textContent);
+            var label = btn.getAttribute('data-label');
+            btn.textContent = 'Copied ✓';
+            setTimeout(function () { btn.textContent = label; }, 1800);
+          }
+        }
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(function () {
-            statusEl.textContent = 'Copied! Paste into Extensions -> Apps Script.';
+            done(copiedMsg);
           }).catch(function () {
-            statusEl.textContent = 'Copy failed — please select the script block manually.';
+            done('Copy failed — please select the script block manually.');
           });
         } else {
           var ta = document.createElement('textarea');
@@ -227,9 +314,9 @@ export function renderSheetsHtml(): string {
           ta.select();
           try {
             document.execCommand('copy');
-            statusEl.textContent = 'Copied! Paste into Extensions -> Apps Script.';
+            done(copiedMsg);
           } catch (e) {
-            statusEl.textContent = 'Select the script block and press Ctrl/Cmd+C.';
+            done('Select the script block and press Ctrl/Cmd+C.');
           }
           document.body.removeChild(ta);
         }
