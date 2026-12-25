@@ -791,9 +791,18 @@ const PAGE_CSS = `
     }
 `;
 
-export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: ShareContext = {}): string {
+export interface LandingRenderOptions {
+  cnMianbaoduoEnabled?: boolean;
+}
+
+export function renderLocalizedLandingHtml(
+  locale: LandingLocale,
+  shareCtx: ShareContext = {},
+  options: LandingRenderOptions = {},
+): string {
   const copy = LOCALE_COPY[locale];
   const og = buildDynamicOg(locale, shareCtx);
+  const cnMianbaoduoEnabled = options.cnMianbaoduoEnabled ?? false;
 
   const initialFob = shareCtx.fob ?? 15;
   const initialFreight = shareCtx.freight ?? 4;
@@ -872,6 +881,37 @@ export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: Shar
         </article>`;
   }).join('');
 
+  const rmbStarterCta = cnMianbaoduoEnabled
+    ? `<form class="cn-checkout-form" data-cn-sku="cn_starter_5k">
+              <label class="sr-only" for="email-cn-starter">接收 API Key 的邮箱</label>
+              <input id="email-cn-starter" name="email" type="email" required placeholder="接收 API Key 的邮箱 (you@company.com)" autocomplete="email" />
+              <button type="submit" class="btn btn-primary">微信 / 支付宝购买 ¥139</button>
+              <div class="checkout-status" aria-live="polite"></div>
+            </form>`
+    : `<a href="#pricing" class="btn btn-primary">使用下方收银台即时购买（$19 永久包 · 自动发卡）</a>`;
+
+  const rmbProCta = cnMianbaoduoEnabled
+    ? `<form class="cn-checkout-form" data-cn-sku="cn_pro_25k">
+              <label class="sr-only" for="email-cn-pro">接收 API Key 的邮箱</label>
+              <input id="email-cn-pro" name="email" type="email" required placeholder="接收 API Key 的邮箱 (you@company.com)" autocomplete="email" />
+              <button type="submit" class="btn btn-accent">微信 / 支付宝购买 ¥349</button>
+              <div class="checkout-status" aria-live="polite"></div>
+            </form>`
+    : `<a href="/sheets" class="btn btn-ghost">先领免费 50 次/月 Google Sheets & 飞书模板</a>`;
+
+  const rmbClaimBox = cnMianbaoduoEnabled
+    ? `<div class="card" style="margin-top:20px;padding:20px;">
+          <h3 style="margin:0 0 6px;font-size:1rem;">已在面包多完成支付？输入订单号 2 秒自动发卡</h3>
+          <p style="margin:0 0 14px;font-size:.9rem;opacity:.8;">系统直连面包多官方订单接口实时核验，通过后立刻签发并发送 API Key 到您的邮箱（幂等防重复）。</p>
+          <form id="cn-claim-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:center;">
+            <input name="orderId" type="text" required placeholder="32 位面包多订单号" autocomplete="off" />
+            <input name="email" type="email" required placeholder="接收 API Key 的邮箱" autocomplete="email" />
+            <button type="submit" class="btn btn-primary">核验订单并发送 Key</button>
+          </form>
+          <div id="cn-claim-status" class="checkout-status" aria-live="polite" style="margin-top:8px;"></div>
+        </div>`
+    : '';
+
   const rmbSection = locale === 'cn' ? `
     <section id="rmb-pricing" class="section">
       <div class="container">
@@ -890,7 +930,7 @@ export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: Shar
               <li>实时 BCB PTAX 汇率与 27 州 ICMS</li>
               <li>Shopee / 美客多 / TikTok 断层预警</li>
             </ul>
-            <a href="#quickstart" class="btn btn-primary">面包多Pay 付款后自动发卡 · 查看接入</a>
+            ${rmbStarterCta}
           </article>
           <article class="card pricing-card card-featured">
             <div class="pricing-head"><h3>专业月卡（25,000 次）</h3><span class="pill-accent">cn_pro_25k</span></div>
@@ -901,9 +941,10 @@ export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: Shar
               <li>CEP 自动识别州 + Comex Stat 贸易趋势</li>
               <li>ANVISA 美妆合规门槛查询</li>
             </ul>
-            <a href="/sheets" class="btn btn-ghost">先用免费 50 次/月 Google Sheets 模板</a>
+            ${rmbProCta}
           </article>
         </div>
+        ${rmbClaimBox}
       </div>
     </section>
   ` : '';
@@ -1409,7 +1450,71 @@ export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: Shar
 
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
-        runDemoCalculation();
+        document.querySelectorAll('.cn-checkout-form').forEach(function (cnForm) {
+        cnForm.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          var sku = cnForm.getAttribute('data-cn-sku');
+          var emailInput = cnForm.querySelector('input[name="email"]');
+          var statusEl = cnForm.querySelector('.checkout-status');
+          var btn = cnForm.querySelector('button[type="submit"]');
+          statusEl.textContent = '正在创建面包多微信/支付宝订单…';
+          btn.disabled = true;
+          try {
+            var res = await fetch('/v1/cn/checkout', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sku: sku, email: emailInput.value.trim() })
+            });
+            var data = await res.json();
+            if (!res.ok) {
+              statusEl.textContent = data.message || data.error || '暂时无法创建订单（HTTP ' + res.status + '）';
+              return;
+            }
+            if (data.checkoutUrl) {
+              statusEl.textContent = '正在跳转面包多微信/支付宝收银台…';
+              window.location.href = data.checkoutUrl;
+            }
+          } catch (e) {
+            statusEl.textContent = '网络异常，请稍后重试。';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      var claimForm = document.getElementById('cn-claim-form');
+      if (claimForm) {
+        claimForm.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          var orderId = claimForm.querySelector('input[name="orderId"]').value.trim();
+          var email = claimForm.querySelector('input[name="email"]').value.trim();
+          var statusEl = document.getElementById('cn-claim-status');
+          var btn = claimForm.querySelector('button[type="submit"]');
+          statusEl.textContent = '正在向面包多核验订单…';
+          btn.disabled = true;
+          try {
+            var res = await fetch('/v1/cn/claim', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ orderId: orderId, email: email })
+            });
+            var data = await res.json();
+            if (!res.ok) {
+              statusEl.textContent = data.message || data.error || '核验失败（HTTP ' + res.status + '）';
+              return;
+            }
+            statusEl.textContent = data.idempotent
+              ? '该订单已发卡，剩余额度 ' + data.creditsRemaining + ' 次（请查收邮箱）。'
+              : '核验成功！API Key（' + (data.keyPrefix || '') + '…）已发送至您的邮箱，当前额度 ' + data.creditsRemaining + ' 次。';
+          } catch (e) {
+            statusEl.textContent = '网络异常，请稍后重试。';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      }
+
+      runDemoCalculation();
       });
 
       document.querySelectorAll('.checkout-form').forEach(function (checkoutForm) {
@@ -1445,6 +1550,70 @@ export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: Shar
           }
         });
       });
+
+      document.querySelectorAll('.cn-checkout-form').forEach(function (cnForm) {
+        cnForm.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          var sku = cnForm.getAttribute('data-cn-sku');
+          var emailInput = cnForm.querySelector('input[name="email"]');
+          var statusEl = cnForm.querySelector('.checkout-status');
+          var btn = cnForm.querySelector('button[type="submit"]');
+          statusEl.textContent = '正在创建面包多微信/支付宝订单…';
+          btn.disabled = true;
+          try {
+            var res = await fetch('/v1/cn/checkout', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sku: sku, email: emailInput.value.trim() })
+            });
+            var data = await res.json();
+            if (!res.ok) {
+              statusEl.textContent = data.message || data.error || '暂时无法创建订单（HTTP ' + res.status + '）';
+              return;
+            }
+            if (data.checkoutUrl) {
+              statusEl.textContent = '正在跳转面包多微信/支付宝收银台…';
+              window.location.href = data.checkoutUrl;
+            }
+          } catch (e) {
+            statusEl.textContent = '网络异常，请稍后重试。';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      var claimForm = document.getElementById('cn-claim-form');
+      if (claimForm) {
+        claimForm.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          var orderId = claimForm.querySelector('input[name="orderId"]').value.trim();
+          var email = claimForm.querySelector('input[name="email"]').value.trim();
+          var statusEl = document.getElementById('cn-claim-status');
+          var btn = claimForm.querySelector('button[type="submit"]');
+          statusEl.textContent = '正在向面包多核验订单…';
+          btn.disabled = true;
+          try {
+            var res = await fetch('/v1/cn/claim', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ orderId: orderId, email: email })
+            });
+            var data = await res.json();
+            if (!res.ok) {
+              statusEl.textContent = data.message || data.error || '核验失败（HTTP ' + res.status + '）';
+              return;
+            }
+            statusEl.textContent = data.idempotent
+              ? '该订单已发卡，剩余额度 ' + data.creditsRemaining + ' 次（请查收邮箱）。'
+              : '核验成功！API Key（' + (data.keyPrefix || '') + '…）已发送至您的邮箱，当前额度 ' + data.creditsRemaining + ' 次。';
+          } catch (e) {
+            statusEl.textContent = '网络异常，请稍后重试。';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      }
 
       runDemoCalculation();
     })();

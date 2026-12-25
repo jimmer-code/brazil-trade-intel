@@ -269,6 +269,21 @@ export async function fetchMianbaoduoOrderDetail(
     signal: AbortSignal.timeout(MBD_TIMEOUT_MS),
   });
 
+  if (res.status === 403) {
+    throw new MianbaoduoError('mianbaoduo_auth_failed', 'Mianbaoduo developer key rejected', 502);
+  }
+  if (res.status === 400 || res.status === 404) {
+    let errMsg = 'Order not found on Mianbaoduo';
+    try {
+      const errBody = (await res.json()) as Record<string, unknown>;
+      if (typeof errBody['error_info'] === 'string' && errBody['error_info']) {
+        errMsg = errBody['error_info'];
+      }
+    } catch {
+      // Ignore non-JSON error body.
+    }
+    throw new MianbaoduoError('order_not_found', errMsg, 404);
+  }
   if (!res.ok) {
     throw new MianbaoduoError('mianbaoduo_upstream_error', `Mianbaoduo API HTTP ${res.status}`, 502);
   }

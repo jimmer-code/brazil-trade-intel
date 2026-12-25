@@ -1357,7 +1357,12 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           const locale = path === '/pt' ? 'pt' : path === '/cn' ? 'cn' : 'en';
           const shareCtx = parseShareContext(url.searchParams);
           const hasQuery = url.search.length > 0;
-          const html = renderLocalizedLandingHtml(locale, shareCtx);
+          const cnMianbaoduoEnabled = Boolean(
+            mianbaoduoConfig.devKey?.trim() &&
+            mianbaoduoConfig.urlKeyStarter?.trim() &&
+            mianbaoduoConfig.urlKeyPro?.trim(),
+          );
+          const html = renderLocalizedLandingHtml(locale, shareCtx, { cnMianbaoduoEnabled });
           sendText(res, 200, 'text/html; charset=utf-8', html, {
             'cache-control': hasQuery ? 'public, max-age=60' : 'public, max-age=300',
           });
