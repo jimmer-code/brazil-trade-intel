@@ -402,7 +402,7 @@ async function chargeItemized(
       });
       chargedEvents.push(chargedItem);
     }
-    if (chargedCount === 0 || eventLimitReached) {
+    if (eventLimitReached) {
       return { limitReached: true, chargedEvents };
     }
   }
