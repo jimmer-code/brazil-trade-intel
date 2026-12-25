@@ -836,6 +836,9 @@ export function renderLocalizedLandingHtml(locale: LandingLocale, shareCtx: Shar
           <a href="/sheets">/sheets</a>
           <a href="/pt">/pt</a>
           <a href="/cn">/cn</a>
+          <a href="https://apify.com/jimmer_intel/brazil-trade-intel" target="_blank" rel="noopener">Apify PPE</a>
+          <a href="https://affiliates.creem.io/join/brazil-trade-partners" target="_blank" rel="noopener">Partners (25%)</a>
+          <a href="https://github.com/jimmer-code/brazil-trade-intel" target="_blank" rel="noopener">GitHub</a>
           <a href="/llms.txt">/llms.txt</a>
           <a href="/openapi.json">/openapi.json</a>
           <a href="/v1/healthz">/v1/healthz</a>
@@ -1055,6 +1058,10 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 - **Starter Credits** (\`starter_credits\`): $19 one-time — 5,000 credits (never expires) | RMB: \`cn_starter_5k\` ¥139
 - **Pro Monthly** (\`pro_monthly\`): $49/month — 25,000 credits/month | RMB: \`cn_pro_25k\` ¥349
 - **Scale Monthly** (\`scale_monthly\`): $149/month — 100,000 credits/month
+- **Apify Store Pay-Per-Event (PPE) & Standby MCP**: https://apify.com/jimmer_intel/brazil-trade-intel ($0.004 core / $0.001 CEP / $0.002 Comex Stat / $0.002 ANVISA)
+- **Official MCP Registry**: \`io.github.jimmer-code/brazil-trade-intel\` (https://registry.modelcontextprotocol.io)
+- **Partner Program (25% Lifetime + 5% Tier-2)**: https://affiliates.creem.io/join/brazil-trade-partners
+- **Open-Source Repository**: https://github.com/jimmer-code/brazil-trade-intel
 
 ## Coverage (2026)
 - **Remessa Conforme (RTS, Lei 15.502/2026 eff. 2026-05-12)**: <= USD 50 (0% II), > USD 50 to USD 3,000 (60% II minus USD 30 deduction), > USD 3,000 cap detection with formal import fallback.
