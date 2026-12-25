@@ -1076,13 +1076,13 @@ const SEO_CSS = `
     .best-badge.formal { background: var(--yellow-soft); color: #6b4f00; }
 
     @container (width < 600px) {
-      .tier-table, .tier-table thead, .tier-table tbody, .tier-table tr, .tier-table th, .tier-table td {
+      .tier-table, .tier-table caption, .tier-table thead, .tier-table tbody, .tier-table tr, .tier-table th, .tier-table td {
         display: block;
       }
       .tier-table thead {
         display: none;
       }
-      .tier-table caption { padding: 14px 14px 6px; }
+      .tier-table caption { padding: 14px 14px 10px; width: 100%; }
       .tier-table tr {
         margin: 0 12px 14px;
         border: 1px solid var(--line-strong);
@@ -1272,14 +1272,15 @@ export function renderSeoPageHtml(
                 </tr>`;
   }).join('');
 
+  const cssQuoted = (s: string) => `'${escapeHtml(s).replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
   const tableLabelVars = [
-    `--label-2:"${escapeHtml(ui.thRtsUsd)}"`,
-    `--label-3:"${escapeHtml(ui.thRtsBrl)}"`,
-    `--label-4:"${escapeHtml(ui.thRtsRate)}"`,
-    `--label-5:"${escapeHtml(ui.thFormalUsd)}"`,
-    `--label-6:"${escapeHtml(ui.thFormalBrl)}"`,
-    `--label-7:"${escapeHtml(ui.thFormalRate)}"`,
-    `--label-8:"${escapeHtml(ui.thBest)}"`,
+    `--label-2:${cssQuoted(ui.thRtsUsd)}`,
+    `--label-3:${cssQuoted(ui.thRtsBrl)}`,
+    `--label-4:${cssQuoted(ui.thRtsRate)}`,
+    `--label-5:${cssQuoted(ui.thFormalUsd)}`,
+    `--label-6:${cssQuoted(ui.thFormalBrl)}`,
+    `--label-7:${cssQuoted(ui.thFormalRate)}`,
+    `--label-8:${cssQuoted(ui.thBest)}`,
   ].join(';');
 
   // Optional state KPI grid
