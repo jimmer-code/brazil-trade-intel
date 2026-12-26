@@ -283,7 +283,7 @@ describe('SEO calculator landing pages, sitemap, robots, and zero-PII PV stats',
 
       const headMcp = await fetch(`${ctx.baseUrl}/mcp`, { method: 'HEAD' });
       assert.equal(headMcp.status, 405);
-      assert.equal(headMcp.headers.get('allow'), 'POST');
+      assert.equal(headMcp.headers.get('allow'), 'POST, OPTIONS');
       assert.equal(await headMcp.text(), '');
 
       // Verify HEAD /pt/icms/sp did not record an SEO page view

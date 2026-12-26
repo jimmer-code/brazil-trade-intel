@@ -59,6 +59,16 @@ function btiClearCredentials() {
   SpreadsheetApp.getUi().alert('Cleared Brazil Trade Intel credentials.');
 }
 
+function btiSha256Hex_(input) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < digest.length; i++) {
+    var byteVal = digest[i] < 0 ? digest[i] + 256 : digest[i];
+    hex += (byteVal < 16 ? '0' : '') + byteVal.toString(16);
+  }
+  return hex;
+}
+
 function btiCallCalc_(fobUsd, uf, channel, retailPriceBrl, freightUsd) {
   var fob = Number(fobUsd);
   if (!isFinite(fob) || fob <= 0) {
@@ -95,7 +105,7 @@ function btiCallCalc_(fobUsd, uf, channel, retailPriceBrl, freightUsd) {
     payload.email = email;
   }
 
-  var cacheKey = 'bti:' + Utilities.base64EncodeWebSafe(JSON.stringify(payload)).slice(0, 180);
+  var cacheKey = 'bti:' + btiSha256Hex_(JSON.stringify(payload));
   var cache = CacheService.getUserCache();
   var cached = cache.get(cacheKey);
   if (cached) {

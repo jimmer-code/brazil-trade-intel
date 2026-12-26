@@ -568,9 +568,14 @@ function buildStateSpec(uf: BrazilUfCode): SeoPageSpec {
     .slice(0, 6)
     .map(other => `/pt/icms/${other.toLowerCase()}`);
 
+  const fecpLabel = uf === 'SE' ? 'FECOEP' : 'FECP';
+  const internalBreakdown = ref.fecpPct > 0
+    ? `${ref.baseInternalIcmsPct}% + ${ref.fecpPct}% ${fecpLabel} = ${internalPct}%`
+    : `${internalPct}%`;
+
   const difalSummary = uf === 'SP'
     ? 'Operação intraestadual em SP não gera DIFAL (0%). Para saídas de SP rumo a outras UFs, produtos importados usam interestadual de 4%.'
-    : `Vindo de SP com mercadoria importada (interestadual 4%), o DIFAL para ${uf} é ${difalImportedPct}% (${internalPct}% − 4%). Para origem nacional (interestadual ${ref.interstateIcmsFromSpPct}%), o DIFAL é ${difalDomesticPct}%.`;
+    : `Vindo de SP com mercadoria importada (interestadual 4%), o DIFAL para ${uf} é ${difalImportedPct}% (${internalBreakdown} − 4%). Para origem nacional (interestadual ${ref.interstateIcmsFromSpPct}%), o DIFAL é ${difalDomesticPct}%.`;
 
   return {
     path: `/pt/icms/${slug}`,
@@ -579,10 +584,10 @@ function buildStateSpec(uf: BrazilUfCode): SeoPageSpec {
     htmlLang: 'pt-BR',
     uf,
     title: `ICMS ${stateName} (${uf}) 2026: ${internalPct}% Interno, ${rtsPct}% RTS — Calculadora`,
-    metaDescription: `Calcule o ICMS por dentro de ${stateName} (${uf}) em 2026: ${internalPct}% modal interno (${effectiveInternalPct}% efetivo), ${rtsPct}% Remessa Conforme (${effectiveRtsPct}% efetivo), DIFAL de ${difalImportedPct}% vs SP e prazo médio de ${ref.typicalTransitDaysMin}–${ref.typicalTransitDaysMax} dias.`,
+    metaDescription: `Calcule o ICMS por dentro de ${stateName} (${uf}) em 2026: ${internalBreakdown} modal interno (${effectiveInternalPct}% efetivo), ${rtsPct}% Remessa Conforme (${effectiveRtsPct}% efetivo), DIFAL de ${difalImportedPct}% vs SP e prazo médio de ${ref.typicalTransitDaysMin}–${ref.typicalTransitDaysMax} dias.`,
     eyebrow: `ICMS 2026 · ${ref.macroRegion} · ${uf}`,
     h1: `Calculadora ICMS ${stateName} (${uf}) 2026`,
-    lead: `${stateName} (${uf}) opera com alíquota modal interna de ${internalPct}%, Remessa Conforme em ${rtsPct}% e DIFAL de ${difalImportedPct}% para mercadorias importadas originadas em SP. Prazo típico de entrega: ${ref.typicalTransitDaysMin} a ${ref.typicalTransitDaysMax} dias úteis.`,
+    lead: `${stateName} (${uf}) opera com alíquota modal interna de ${internalBreakdown}, Remessa Conforme em ${rtsPct}% e DIFAL de ${difalImportedPct}% para mercadorias importadas originadas em SP. Prazo típico de entrega: ${ref.typicalTransitDaysMin} a ${ref.typicalTransitDaysMax} dias úteis.`,
     defaults: {
       customsValueUsd: 55,
       freightUsd: 6,
@@ -594,14 +599,14 @@ function buildStateSpec(uf: BrazilUfCode): SeoPageSpec {
     comparisonTiersUsd: DEFAULT_TIERS_USD,
     formulaNotes: [
       `ICMS Remessa Conforme (${uf}): ${rtsPct}% nominal → ${effectiveRtsPct}% efetivo sobre a base (Valor Aduaneiro + II).`,
-      `ICMS modal interno (${uf}): ${internalPct}% nominal → ${effectiveInternalPct}% efetivo na importação formal.`,
+      `ICMS modal interno (${uf}): ${internalBreakdown} nominal → ${effectiveInternalPct}% efetivo na importação formal.`,
       difalSummary,
       `Referência logística (${ref.macroRegion}): multiplicador relativo de frete ${ref.relativeFreightMultiplier.toFixed(2)}× vs. SP, trânsito típico de ${ref.typicalTransitDaysMin}–${ref.typicalTransitDaysMax} dias.`,
     ],
     faqs: [
       {
         q: `Qual é a alíquota do ICMS em ${stateName} (${uf}) em 2026?`,
-        a: `A alíquota modal interna de ${stateName} (${uf}) é de ${internalPct}% (equivalente a ${effectiveInternalPct}% efetivos por dentro). Nas compras pelo Remessa Conforme, aplica-se ${rtsPct}% (${effectiveRtsPct}% efetivos).`,
+        a: `A alíquota modal interna de ${stateName} (${uf}) é de ${internalBreakdown} (equivalente a ${effectiveInternalPct}% efetivos por dentro). Nas compras pelo Remessa Conforme, aplica-se ${rtsPct}% (${effectiveRtsPct}% efetivos).`,
       },
       {
         q: `Quanto é o DIFAL de São Paulo (SP) para ${stateName} (${uf})?`,
@@ -710,6 +715,9 @@ interface UiStrings {
   ineligible: string;
   net: string;
   fixedFee: string;
+  shippingFee: string;
+  rtsIcmsNote: string;
+  formalIcmsNote: string;
   noCliff: string;
   footerTagline: string;
 }
@@ -732,7 +740,7 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Importação Formal',
     btnCalc: 'Recalcular agora',
-    rateNote: 'Demo usa câmbio de referência R$ 5,50/USD · 15 req/min por IP',
+    rateNote: 'Demo usa câmbio de referência R$ 5,68/USD · 15 req/min por IP',
     resLandedLabel: 'Custo landed ativo',
     resRegimeLabel: 'Melhor regime',
     resMarginLabel: 'Margem líquida',
@@ -780,6 +788,9 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     ineligible: 'Inelegível (> $3.000)',
     net: 'Líquido',
     fixedFee: 'fixo',
+    shippingFee: 'envio/operação',
+    rtsIcmsNote: '{uf} · {pct}% ICMS RTS',
+    formalIcmsNote: '{uf} · {pct}% ICMS Formal',
     noCliff: 'Nenhum degrau de taxa neste preço.',
     footerTagline: 'Motor público de custo landed, ICMS 27 UFs e taxas de marketplace para o Brasil.',
   },
@@ -800,7 +811,7 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     optRts: '合规直邮 (RTS)',
     optFormal: '正式进口 (Formal)',
     btnCalc: '立即重新计算',
-    rateNote: '演示采用参考汇率 R$ 5.50/USD · 15 次/分钟/IP',
+    rateNote: '演示采用参考汇率 R$ 5.68/USD · 15 次/分钟/IP',
     resLandedLabel: '当前到手成本',
     resRegimeLabel: '推荐方案',
     resMarginLabel: '平台净利率',
@@ -848,6 +859,9 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     ineligible: '不适用（>$3,000）',
     net: '净利',
     fixedFee: '固定费',
+    shippingFee: '物流/运费计划',
+    rtsIcmsNote: '{uf} · {pct}% 直邮 ICMS',
+    formalIcmsNote: '{uf} · {pct}% 正式进口 ICMS',
     noCliff: '当前定价未触发佣金断层。',
     footerTagline: '面向巴西跨境卖家的到手成本、27 州 ICMS 与平台断层计算引擎。',
   },
@@ -868,7 +882,7 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Formal Import',
     btnCalc: 'Recalculate',
-    rateNote: 'Demo uses reference FX R$ 5.50/USD · 15 req/min per IP',
+    rateNote: 'Demo uses reference FX R$ 5.68/USD · 15 req/min per IP',
     resLandedLabel: 'Active landed cost',
     resRegimeLabel: 'Recommended regime',
     resMarginLabel: 'Net margin',
@@ -916,6 +930,9 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     ineligible: 'Ineligible (> $3,000)',
     net: 'Net',
     fixedFee: 'fixed',
+    shippingFee: 'shipping/handling',
+    rtsIcmsNote: '{uf} · {pct}% RTS ICMS',
+    formalIcmsNote: '{uf} · {pct}% Formal ICMS',
     noCliff: 'No marketplace fee cliff triggered at this price.',
     footerTagline: 'Zero-PII landed-cost, 27-UF ICMS and marketplace fee engine for selling into Brazil.',
   },
@@ -1290,12 +1307,16 @@ export function renderSeoPageHtml(
     const internalPct = getInternalIcmsPct(spec.uf);
     const rtsPct = getRemessaIcmsPct(spec.uf);
     const difalImportedPct = computeDifalPct('SP', spec.uf, 'imported');
+    const fecpLabel = spec.uf === 'SE' ? 'FECOEP' : 'FECP';
+    const internalSub = ref.fecpPct > 0
+      ? `${ref.baseInternalIcmsPct}% + ${ref.fecpPct}% ${fecpLabel} · ${ui.effectivePrefix} ${effectiveRatePct(internalPct)}%`
+      : `${ui.effectivePrefix} ${effectiveRatePct(internalPct)}%`;
     stateKpisHtml = `
           <div class="state-kpis" aria-label="${escapeHtml(ui.stateSummaryHeading)}">
             <div class="state-kpi">
               <div class="lbl">${escapeHtml(ui.stateInternalLabel)}</div>
               <div class="val num">${internalPct}%</div>
-              <div class="sub">${escapeHtml(ui.effectivePrefix)} ${effectiveRatePct(internalPct)}%</div>
+              <div class="sub">${escapeHtml(internalSub)}</div>
             </div>
             <div class="state-kpi">
               <div class="lbl">${escapeHtml(ui.stateRtsLabel)}</div>
@@ -1388,12 +1409,25 @@ export function renderSeoPageHtml(
           </a>`)
     .join('');
 
+  const initIsRts = Boolean(initialEval && initialEval.recommendedRegime === 'remessa_conforme' && initialEval.remessaConforme?.eligible);
+  const initActiveIcms = initIsRts
+    ? (initialEval?.remessaConforme?.icmsRatePct ?? getRemessaIcmsPct(spec.defaults.destinationUf))
+    : (initialEval?.formalImport?.icmsRatePct ?? getInternalIcmsPct(spec.defaults.destinationUf));
   const initRegimeLabel = initialEval
-    ? (initialEval.recommendedRegime === 'remessa_conforme' ? ui.rtsName : ui.formalName)
+    ? (initIsRts ? ui.rtsName : ui.formalName)
     : '—';
   const initSavings = initialEval && typeof initialEval.savingsUsd === 'number'
     ? ui.saves.replace('{x}', fmtUsd(initialEval.savingsUsd))
-    : `${spec.defaults.destinationUf} · ${getRemessaIcmsPct(spec.defaults.destinationUf)}% ICMS`;
+    : (initIsRts ? ui.rtsIcmsNote : ui.formalIcmsNote)
+        .replace('{uf}', spec.defaults.destinationUf)
+        .replace('{pct}', String(initActiveIcms));
+  const initFeeText = initialMp
+    ? `${initialMp.commissionPct}% + ${fmtBrl(initialMp.fixedFeeBrl)} ${ui.fixedFee}${
+        typeof initialMp.shippingProgramFeeBrl === 'number' && initialMp.shippingProgramFeeBrl > 0
+          ? ` + ${fmtBrl(initialMp.shippingProgramFeeBrl)} ${ui.shippingFee}`
+          : ''
+      }`
+    : '—';
   const initMarginClass = initialMp && typeof initialMp.netMarginPct === 'number'
     ? (initialMp.netMarginPct >= 0 ? ' pos' : ' neg')
     : '';
@@ -1409,6 +1443,9 @@ export function renderSeoPageHtml(
     saves: ui.saves,
     net: ui.net,
     fixedFee: ui.fixedFee,
+    shippingFee: ui.shippingFee,
+    rtsIcmsNote: ui.rtsIcmsNote,
+    formalIcmsNote: ui.formalIcmsNote,
     noCliff: ui.noCliff,
     networkError: ui.networkError,
     rateLimited: ui.rateLimited,
@@ -1530,7 +1567,7 @@ export function renderSeoPageHtml(
                 <div class="metric">
                   <div class="out-label">${escapeHtml(ui.resBreakEvenLabel)}</div>
                   <div class="metric-value" id="res-breakeven">${initialMp && typeof initialMp.breakEvenRetailPriceBrl === 'number' ? escapeHtml(fmtBrl(initialMp.breakEvenRetailPriceBrl)) : '—'}</div>
-                  <div class="metric-sub" id="res-fees">${initialMp ? `${initialMp.commissionPct}% + ${escapeHtml(fmtBrl(initialMp.fixedFeeBrl))} ${escapeHtml(ui.fixedFee)}` : '—'}</div>
+                  <div class="metric-sub" id="res-fees">${escapeHtml(initFeeText)}</div>
                 </div>
               </div>
               <div id="res-warnings">${initWarningsHtml}</div>
@@ -1681,11 +1718,14 @@ export function renderSeoPageHtml(
           }
           var lc = data.landedCost;
           var mp = lc.marketplaces && lc.marketplaces[0] ? lc.marketplaces[0] : null;
-          var isRts = lc.recommendedRegime === 'remessa_conforme';
+          var isRts = lc.recommendedRegime === 'remessa_conforme' && !!(lc.remessaConforme && lc.remessaConforme.eligible);
+          var activeIcms = isRts
+            ? lc.remessaConforme.icmsRatePct
+            : (lc.formalImport ? lc.formalImport.icmsRatePct : lc.stateReference.internalIcmsPct);
           $('res-regime').textContent = isRts ? T.rtsName : T.formalName;
           $('res-savings').textContent = typeof lc.savingsUsd === 'number'
             ? fill(T.saves, { x: fmtUsd(lc.savingsUsd) })
-            : lc.destinationUf + ' · ' + lc.stateReference.remessaConformeIcmsPct + '% ICMS';
+            : fill(isRts ? T.rtsIcmsNote : T.formalIcmsNote, { uf: lc.destinationUf, pct: activeIcms });
           $('res-landed-usd').textContent = fmtUsd(lc.activeLandedCostUsd);
           $('res-landed-brl').textContent = fmtBrl(lc.activeLandedCostBrl) + ' · FX ' + lc.usdBrlRate.toFixed(2);
 
@@ -1696,7 +1736,11 @@ export function renderSeoPageHtml(
             marginEl.classList.add(mp.netMarginPct >= 0 ? 'pos' : 'neg');
             $('res-profit').textContent = T.net + ' ' + fmtBrl(mp.netProfitBrl) + ' / ' + fmtUsd(mp.netProfitUsd);
             $('res-breakeven').textContent = fmtBrl(mp.breakEvenRetailPriceBrl);
-            $('res-fees').textContent = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
+            var feeText = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
+            if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) {
+              feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
+            }
+            $('res-fees').textContent = feeText;
           }
 
           var warnContainer = $('res-warnings');

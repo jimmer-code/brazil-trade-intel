@@ -56,7 +56,7 @@ export interface FormalImportOptions {
   ipiRatePct: number;
   pisRatePct: number;
   cofinsRatePct: number;
-  siscomexFeeUsd: number;
+  siscomexFeeUsd?: number;
   unitsPerShipment: number;
   icmsRatePct?: number;
   goodsOrigin: GoodsOrigin;
@@ -66,6 +66,7 @@ export interface MarketplaceOptions {
   channel?: MarketplaceChannel;
   retailPriceBrl?: number;
   targetMarginPct?: number;
+  shippingCostBrl?: number;
   tiktokShippingProgram: boolean;
   mercadoLivrePlan: MercadoLivrePlan;
   mercadoLivreFulfillment: MercadoLivreFulfillment;
@@ -95,6 +96,8 @@ export interface StateFreightReference {
   relativeFreightMultiplier: number;
   typicalTransitDaysMin: number;
   typicalTransitDaysMax: number;
+  baseInternalIcmsPct: number;
+  fecpPct: number;
   internalIcmsPct: number;
   remessaConformeIcmsPct: number;
   interstateIcmsFromSpPct: 7 | 12 | null;
@@ -136,9 +139,11 @@ export interface FormalImportResult {
   cofinsRatePct: number;
   cofinsUsd: number;
   siscomexFeePerShipmentUsd: number;
+  siscomexFeePerShipmentBrl: number;
   unitsPerShipment: number;
   siscomexFeeAllocatedUsd: number;
   icmsRatePct: number;
+  fecpPct: number;
   icmsBaseUsd: number;
   icmsUsd: number;
   interstateIcmsPct: 4 | 7 | 12 | null;
@@ -276,6 +281,7 @@ export interface AnvisaBarrierResult {
   status: 'ok' | 'partial' | 'blocked' | 'error';
   keyword: string;
   dominantBarrier: 'grau_1_notify' | 'grau_2_register' | 'unknown';
+  source?: 'anvisa_csv' | 'rdc_907_2024_rule_fallback';
   grau1Count: number;
   grau2Count: number;
   matchedCount: number;

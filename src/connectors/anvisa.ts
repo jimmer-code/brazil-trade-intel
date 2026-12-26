@@ -11,6 +11,31 @@ export const ANVISA_RANGE_BYTES = 524_288;
 const ANVISA_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_SAMPLE_LIMIT = 10;
 
+/**
+ * ANVISA RDC 907/2024 Annex II high-risk Grau 2 cosmetic categories.
+ * Used strictly as a zero-PII rule fallback when the 512 KB CSV prefix sample has no match.
+ */
+const RDC_907_2024_GRAU2_KEYWORDS: readonly string[] = [
+  'repelente',
+  'protetor solar',
+  'filtro solar',
+  'bloqueador solar',
+  'alisante',
+  'tintura',
+  'coloracao',
+  'infantil',
+  'clareador',
+  'descolorante',
+  'antisseptico',
+  'agua oxigenada',
+];
+
+function matchesRdc907Grau2Rule(keyword: string): boolean {
+  const normalized = normalizeText(keyword);
+  if (!normalized) return false;
+  return RDC_907_2024_GRAU2_KEYWORDS.some(rule => normalized.includes(rule));
+}
+
 const COLUMNS = {
   product: 'NO_PRODUTO',
   expiresAt: 'DT_VENCIMENTO',
@@ -219,15 +244,35 @@ export async function checkAnvisaCosmeticsBarrier(
   const truncated = res.status === 206 || completeText.length < decoded.length;
   const warnings: string[] = [];
   if (truncated) {
-    warnings.push('anvisa_recent_window_sample_only');
+    warnings.push('anvisa_prefix_sample_only');
   }
 
   if (matchedCount === 0) {
     warnings.push('anvisa_no_keyword_matches');
+    if (matchesRdc907Grau2Rule(keyword)) {
+      warnings.push('anvisa_rdc_907_2024_rule_fallback');
+      return {
+        status: 'partial',
+        keyword,
+        dominantBarrier: 'grau_2_register',
+        source: 'rdc_907_2024_rule_fallback',
+        grau1Count: 0,
+        grau2Count: 0,
+        matchedCount: 0,
+        rowsScanned,
+        truncated,
+        rangeBytes: ANVISA_RANGE_BYTES,
+        sampleProducts: [],
+        datasetUrl: ANVISA_COSMETICS_CSV_URL,
+        fromCache: res.fromCache,
+        warnings,
+      };
+    }
     return {
       status: 'partial',
       keyword,
       dominantBarrier: 'unknown',
+      source: 'anvisa_csv',
       grau1Count: 0,
       grau2Count: 0,
       matchedCount: 0,
@@ -248,6 +293,7 @@ export async function checkAnvisaCosmeticsBarrier(
     status: 'ok',
     keyword,
     dominantBarrier,
+    source: 'anvisa_csv',
     grau1Count,
     grau2Count,
     matchedCount,

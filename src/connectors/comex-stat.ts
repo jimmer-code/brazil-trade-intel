@@ -153,32 +153,41 @@ export async function fetchComexNcmTrend(
     }
   };
 
-  for (const month of [...monthsRequested]) {
-    const outcome = await fetchMonth(month);
-    if (outcome.blocked) {
-      return {
-        status: 'blocked',
-        ncmChapter,
-        ncmLabel: NCM_CHAPTER_LABELS[ncmChapter] ?? null,
-        originCountry: 'China',
-        originCountryCode: CHINA_COUNTRY_CODE,
-        latestPeriod: null,
-        latestFobUsd: null,
-        momPct: null,
-        yoyPct: null,
-        chinaTotalLatestFobUsd: null,
-        chinaTotalMomPct: null,
-        chinaTotalYoyPct: null,
-        series: [],
-        monthsRequested,
-        failedMonths,
-        fromCache: anyCacheHit && !anyLiveFetch,
-        warnings: [outcome.reason ?? 'comex_stat_blocked'],
-      };
-    }
+  const latestExpectedMonth = monthsRequested.at(-1);
+  const speculativeYoyMonth = latestExpectedMonth ? shiftPeriod(latestExpectedMonth, -12) : null;
+  const initialMonths = speculativeYoyMonth && !monthsRequested.includes(speculativeYoyMonth)
+    ? [...monthsRequested, speculativeYoyMonth]
+    : [...monthsRequested];
+  if (speculativeYoyMonth && !monthsRequested.includes(speculativeYoyMonth)) {
+    monthsRequested.push(speculativeYoyMonth);
   }
 
-  // Fetch YoY baseline month for the newest month with data.
+  // Fetch recent months + expected YoY baseline concurrently to cut cold-start latency.
+  const initialOutcomes = await Promise.all(initialMonths.map(month => fetchMonth(month)));
+  const blockedOutcome = initialOutcomes.find(outcome => outcome.blocked);
+  if (blockedOutcome) {
+    return {
+      status: 'blocked',
+      ncmChapter,
+      ncmLabel: NCM_CHAPTER_LABELS[ncmChapter] ?? null,
+      originCountry: 'China',
+      originCountryCode: CHINA_COUNTRY_CODE,
+      latestPeriod: null,
+      latestFobUsd: null,
+      momPct: null,
+      yoyPct: null,
+      chinaTotalLatestFobUsd: null,
+      chinaTotalMomPct: null,
+      chinaTotalYoyPct: null,
+      series: [],
+      monthsRequested,
+      failedMonths,
+      fromCache: anyCacheHit && !anyLiveFetch,
+      warnings: [blockedOutcome.reason ?? 'comex_stat_blocked'],
+    };
+  }
+
+  // If the newest month with data is earlier than expected, fetch its YoY baseline month.
   const monthsWithData = [...new Set(
     collected
       .filter(({ row, month }) => periodKey(row) === month && metricValue(row.metricFOB) > 0)

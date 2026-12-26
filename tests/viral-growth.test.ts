@@ -688,7 +688,7 @@ describe('Glama ownership claim & official Mianbaoduo order-detail verification'
 
       const getMcp = await fetch(`${ctx.baseUrl}/mcp`);
       assert.equal(getMcp.status, 405);
-      assert.equal(getMcp.headers.get('allow'), 'POST');
+      assert.equal(getMcp.headers.get('allow'), 'POST, OPTIONS');
 
       const rpcBody = JSON.stringify({
         jsonrpc: '2.0',

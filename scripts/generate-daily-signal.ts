@@ -6,6 +6,7 @@ import { fetchBcbFxSnapshot } from '../src/connectors/bcb.ts';
 import { fetchComexNcmTrend } from '../src/connectors/comex-stat.ts';
 import { createHttpClient } from '../src/connectors/http.ts';
 import { evaluateBrazilTrade } from '../src/service.ts';
+import { DEFAULT_USD_BRL_FALLBACK } from '../src/tax-engine.ts';
 
 export interface DailySignalData {
   date: string;
@@ -161,7 +162,7 @@ export async function generateDailySignal(options: {
   const generatedAt = new Date().toISOString();
   const date = generatedAt.slice(0, 10);
 
-  let usdBrlRate = 5.5;
+  let usdBrlRate = DEFAULT_USD_BRL_FALLBACK;
   let cnyBrlRate = 0.7618;
   let fxSource = 'offline_fixture';
   let comexLatestPeriod = '2026-02';

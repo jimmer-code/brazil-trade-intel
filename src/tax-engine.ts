@@ -22,7 +22,8 @@ import {
   type ValidationIssue,
 } from './types.ts';
 
-export const DEFAULT_USD_BRL_FALLBACK = 5.5;
+export const DEFAULT_USD_BRL_FALLBACK = 5.68;
+export const DEFAULT_SISCOMEX_FEE_BRL = 154.23;
 export const REMESSA_CONFORME_MAX_CUSTOMS_USD = 3000;
 export const REMESSA_CONFORME_LOW_VALUE_THRESHOLD_USD = 50;
 
@@ -31,7 +32,6 @@ export const DEFAULT_FORMAL_IMPORT_OPTIONS: Readonly<FormalImportOptions> = {
   ipiRatePct: 0,
   pisRatePct: 2.1,
   cofinsRatePct: 9.65,
-  siscomexFeeUsd: 35,
   unitsPerShipment: 1,
   goodsOrigin: 'imported',
 };
@@ -61,52 +61,59 @@ interface StateBaseRow {
   relativeFreightMultiplier: number;
   typicalTransitDaysMin: number;
   typicalTransitDaysMax: number;
+  baseInternalIcmsPct: number;
+  fecpPct: number;
   internalIcmsPct: number;
 }
 
 const STATE_BASE_ROWS: readonly StateBaseRow[] = [
-  { uf: 'AC', stateName: 'Acre', macroRegion: 'Norte', relativeFreightMultiplier: 2.5, typicalTransitDaysMin: 8, typicalTransitDaysMax: 15, internalIcmsPct: 19 },
-  { uf: 'AL', stateName: 'Alagoas', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.85, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, internalIcmsPct: 20.5 },
-  { uf: 'AP', stateName: 'Amapa', macroRegion: 'Norte', relativeFreightMultiplier: 2.35, typicalTransitDaysMin: 8, typicalTransitDaysMax: 14, internalIcmsPct: 18 },
-  { uf: 'AM', stateName: 'Amazonas', macroRegion: 'Norte', relativeFreightMultiplier: 2.45, typicalTransitDaysMin: 8, typicalTransitDaysMax: 15, internalIcmsPct: 20 },
-  { uf: 'BA', stateName: 'Bahia', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.55, typicalTransitDaysMin: 4, typicalTransitDaysMax: 7, internalIcmsPct: 20.5 },
-  { uf: 'CE', stateName: 'Ceara', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.8, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, internalIcmsPct: 20 },
-  { uf: 'DF', stateName: 'Distrito Federal', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.4, typicalTransitDaysMin: 3, typicalTransitDaysMax: 6, internalIcmsPct: 20 },
-  { uf: 'ES', stateName: 'Espirito Santo', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.25, typicalTransitDaysMin: 2, typicalTransitDaysMax: 4, internalIcmsPct: 17 },
-  { uf: 'GO', stateName: 'Goias', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.35, typicalTransitDaysMin: 3, typicalTransitDaysMax: 6, internalIcmsPct: 19 },
-  { uf: 'MA', stateName: 'Maranhao', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.75, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, internalIcmsPct: 23 },
-  { uf: 'MT', stateName: 'Mato Grosso', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.45, typicalTransitDaysMin: 3, typicalTransitDaysMax: 6, internalIcmsPct: 17 },
-  { uf: 'MS', stateName: 'Mato Grosso do Sul', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.55, typicalTransitDaysMin: 4, typicalTransitDaysMax: 7, internalIcmsPct: 17 },
-  { uf: 'MG', stateName: 'Minas Gerais', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.2, typicalTransitDaysMin: 2, typicalTransitDaysMax: 4, internalIcmsPct: 18 },
-  { uf: 'PA', stateName: 'Para', macroRegion: 'Norte', relativeFreightMultiplier: 2.1, typicalTransitDaysMin: 7, typicalTransitDaysMax: 12, internalIcmsPct: 19 },
-  { uf: 'PB', stateName: 'Paraiba', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.9, typicalTransitDaysMin: 5, typicalTransitDaysMax: 10, internalIcmsPct: 20 },
-  { uf: 'PR', stateName: 'Parana', macroRegion: 'Sul', relativeFreightMultiplier: 1.2, typicalTransitDaysMin: 2, typicalTransitDaysMax: 4, internalIcmsPct: 19.5 },
-  { uf: 'PE', stateName: 'Pernambuco', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.8, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, internalIcmsPct: 20.5 },
-  { uf: 'PI', stateName: 'Piaui', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.75, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, internalIcmsPct: 22.5 },
-  { uf: 'RJ', stateName: 'Rio de Janeiro', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.15, typicalTransitDaysMin: 2, typicalTransitDaysMax: 3, internalIcmsPct: 20 },
-  { uf: 'RN', stateName: 'Rio Grande do Norte', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.9, typicalTransitDaysMin: 5, typicalTransitDaysMax: 10, internalIcmsPct: 20 },
-  { uf: 'RS', stateName: 'Rio Grande do Sul', macroRegion: 'Sul', relativeFreightMultiplier: 1.35, typicalTransitDaysMin: 3, typicalTransitDaysMax: 5, internalIcmsPct: 17 },
-  { uf: 'RO', stateName: 'Rondonia', macroRegion: 'Norte', relativeFreightMultiplier: 2.2, typicalTransitDaysMin: 6, typicalTransitDaysMax: 11, internalIcmsPct: 19.5 },
-  { uf: 'RR', stateName: 'Roraima', macroRegion: 'Norte', relativeFreightMultiplier: 2.6, typicalTransitDaysMin: 8, typicalTransitDaysMax: 16, internalIcmsPct: 20 },
-  { uf: 'SC', stateName: 'Santa Catarina', macroRegion: 'Sul', relativeFreightMultiplier: 1.3, typicalTransitDaysMin: 2, typicalTransitDaysMax: 5, internalIcmsPct: 17 },
-  { uf: 'SP', stateName: 'Sao Paulo', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.0, typicalTransitDaysMin: 1, typicalTransitDaysMax: 2, internalIcmsPct: 18 },
-  { uf: 'SE', stateName: 'Sergipe', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.75, typicalTransitDaysMin: 4, typicalTransitDaysMax: 8, internalIcmsPct: 19 },
-  { uf: 'TO', stateName: 'Tocantins', macroRegion: 'Norte', relativeFreightMultiplier: 1.95, typicalTransitDaysMin: 5, typicalTransitDaysMax: 10, internalIcmsPct: 20 },
+  { uf: 'AC', stateName: 'Acre', macroRegion: 'Norte', relativeFreightMultiplier: 2.5, typicalTransitDaysMin: 8, typicalTransitDaysMax: 15, baseInternalIcmsPct: 19, fecpPct: 0, internalIcmsPct: 19 },
+  { uf: 'AL', stateName: 'Alagoas', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.85, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, baseInternalIcmsPct: 20.5, fecpPct: 0, internalIcmsPct: 20.5 },
+  { uf: 'AP', stateName: 'Amapa', macroRegion: 'Norte', relativeFreightMultiplier: 2.35, typicalTransitDaysMin: 8, typicalTransitDaysMax: 14, baseInternalIcmsPct: 18, fecpPct: 0, internalIcmsPct: 18 },
+  { uf: 'AM', stateName: 'Amazonas', macroRegion: 'Norte', relativeFreightMultiplier: 2.45, typicalTransitDaysMin: 8, typicalTransitDaysMax: 15, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
+  { uf: 'BA', stateName: 'Bahia', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.55, typicalTransitDaysMin: 4, typicalTransitDaysMax: 7, baseInternalIcmsPct: 20.5, fecpPct: 0, internalIcmsPct: 20.5 },
+  { uf: 'CE', stateName: 'Ceara', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.8, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
+  { uf: 'DF', stateName: 'Distrito Federal', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.4, typicalTransitDaysMin: 3, typicalTransitDaysMax: 6, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
+  { uf: 'ES', stateName: 'Espirito Santo', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.25, typicalTransitDaysMin: 2, typicalTransitDaysMax: 4, baseInternalIcmsPct: 17, fecpPct: 0, internalIcmsPct: 17 },
+  { uf: 'GO', stateName: 'Goias', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.35, typicalTransitDaysMin: 3, typicalTransitDaysMax: 6, baseInternalIcmsPct: 19, fecpPct: 0, internalIcmsPct: 19 },
+  { uf: 'MA', stateName: 'Maranhao', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.75, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, baseInternalIcmsPct: 23, fecpPct: 0, internalIcmsPct: 23 },
+  { uf: 'MT', stateName: 'Mato Grosso', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.45, typicalTransitDaysMin: 3, typicalTransitDaysMax: 6, baseInternalIcmsPct: 17, fecpPct: 0, internalIcmsPct: 17 },
+  { uf: 'MS', stateName: 'Mato Grosso do Sul', macroRegion: 'Centro-Oeste', relativeFreightMultiplier: 1.55, typicalTransitDaysMin: 4, typicalTransitDaysMax: 7, baseInternalIcmsPct: 17, fecpPct: 0, internalIcmsPct: 17 },
+  { uf: 'MG', stateName: 'Minas Gerais', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.2, typicalTransitDaysMin: 2, typicalTransitDaysMax: 4, baseInternalIcmsPct: 18, fecpPct: 0, internalIcmsPct: 18 },
+  { uf: 'PA', stateName: 'Para', macroRegion: 'Norte', relativeFreightMultiplier: 2.1, typicalTransitDaysMin: 7, typicalTransitDaysMax: 12, baseInternalIcmsPct: 19, fecpPct: 0, internalIcmsPct: 19 },
+  { uf: 'PB', stateName: 'Paraiba', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.9, typicalTransitDaysMin: 5, typicalTransitDaysMax: 10, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
+  { uf: 'PR', stateName: 'Parana', macroRegion: 'Sul', relativeFreightMultiplier: 1.2, typicalTransitDaysMin: 2, typicalTransitDaysMax: 4, baseInternalIcmsPct: 19.5, fecpPct: 0, internalIcmsPct: 19.5 },
+  { uf: 'PE', stateName: 'Pernambuco', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.8, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, baseInternalIcmsPct: 20.5, fecpPct: 0, internalIcmsPct: 20.5 },
+  { uf: 'PI', stateName: 'Piaui', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.75, typicalTransitDaysMin: 5, typicalTransitDaysMax: 9, baseInternalIcmsPct: 22.5, fecpPct: 0, internalIcmsPct: 22.5 },
+  { uf: 'RJ', stateName: 'Rio de Janeiro', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.15, typicalTransitDaysMin: 2, typicalTransitDaysMax: 3, baseInternalIcmsPct: 20, fecpPct: 2, internalIcmsPct: 22 },
+  { uf: 'RN', stateName: 'Rio Grande do Norte', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.9, typicalTransitDaysMin: 5, typicalTransitDaysMax: 10, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
+  { uf: 'RS', stateName: 'Rio Grande do Sul', macroRegion: 'Sul', relativeFreightMultiplier: 1.35, typicalTransitDaysMin: 3, typicalTransitDaysMax: 5, baseInternalIcmsPct: 17, fecpPct: 0, internalIcmsPct: 17 },
+  { uf: 'RO', stateName: 'Rondonia', macroRegion: 'Norte', relativeFreightMultiplier: 2.2, typicalTransitDaysMin: 6, typicalTransitDaysMax: 11, baseInternalIcmsPct: 19.5, fecpPct: 0, internalIcmsPct: 19.5 },
+  { uf: 'RR', stateName: 'Roraima', macroRegion: 'Norte', relativeFreightMultiplier: 2.6, typicalTransitDaysMin: 8, typicalTransitDaysMax: 16, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
+  { uf: 'SC', stateName: 'Santa Catarina', macroRegion: 'Sul', relativeFreightMultiplier: 1.3, typicalTransitDaysMin: 2, typicalTransitDaysMax: 5, baseInternalIcmsPct: 17, fecpPct: 0, internalIcmsPct: 17 },
+  { uf: 'SP', stateName: 'Sao Paulo', macroRegion: 'Sudeste', relativeFreightMultiplier: 1.0, typicalTransitDaysMin: 1, typicalTransitDaysMax: 2, baseInternalIcmsPct: 18, fecpPct: 0, internalIcmsPct: 18 },
+  { uf: 'SE', stateName: 'Sergipe', macroRegion: 'Nordeste', relativeFreightMultiplier: 1.75, typicalTransitDaysMin: 4, typicalTransitDaysMax: 8, baseInternalIcmsPct: 19, fecpPct: 1, internalIcmsPct: 20 },
+  { uf: 'TO', stateName: 'Tocantins', macroRegion: 'Norte', relativeFreightMultiplier: 1.95, typicalTransitDaysMin: 5, typicalTransitDaysMax: 10, baseInternalIcmsPct: 20, fecpPct: 0, internalIcmsPct: 20 },
 ];
 
-/** 2026 destination-state modal internal ICMS rates across all 27 Brazilian UFs. */
+/** 2026 destination-state effective internal ICMS rates (including mandatory FECP/FECOEP for RJ +2% and SE +1%). */
 export const STATE_INTERNAL_ICMS_PCT: Record<BrazilUfCode, number> = Object.fromEntries(
   STATE_BASE_ROWS.map(row => [row.uf, row.internalIcmsPct]),
 ) as Record<BrazilUfCode, number>;
 
+/** Mandatory state poverty-fund surcharges (FECP/FECOEP) included in effective internal ICMS. */
+export const STATE_FECP_PCT: Record<BrazilUfCode, number> = Object.fromEntries(
+  STATE_BASE_ROWS.map(row => [row.uf, row.fecpPct]),
+) as Record<BrazilUfCode, number>;
+
 /**
  * 2026 Remessa Conforme (RTS / Convenio ICMS 81/2023) import ICMS rate by destination UF.
- * Includes PA 19% effective 2026-01-01 (Decreto 4.829/2025).
+ * Includes PA 19% effective 2026-01-01 (Decreto 4.829/2025) and AP at 17%.
  */
 export const REMESSA_CONFORME_ICMS_PCT: Record<BrazilUfCode, number> = {
   AC: 20,
   AL: 20,
-  AP: 18,
+  AP: 17,
   AM: 17,
   BA: 20,
   CE: 20,
@@ -135,6 +142,10 @@ export const REMESSA_CONFORME_ICMS_PCT: Record<BrazilUfCode, number> = {
 
 export function getInternalIcmsPct(uf: BrazilUfCode): number {
   return STATE_INTERNAL_ICMS_PCT[uf];
+}
+
+export function getStateFecpPct(uf: BrazilUfCode): number {
+  return STATE_FECP_PCT[uf];
 }
 
 export function getRemessaIcmsPct(uf: BrazilUfCode): number {
@@ -372,7 +383,9 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
     ipiRatePct: readNumberField(fObj, 'ipiRatePct', issues, { defaultValue: DEFAULT_FORMAL_IMPORT_OPTIONS.ipiRatePct, min: 0, max: 100 }) ?? 0,
     pisRatePct: readNumberField(fObj, 'pisRatePct', issues, { defaultValue: DEFAULT_FORMAL_IMPORT_OPTIONS.pisRatePct, min: 0, max: 100 }) ?? 2.1,
     cofinsRatePct: readNumberField(fObj, 'cofinsRatePct', issues, { defaultValue: DEFAULT_FORMAL_IMPORT_OPTIONS.cofinsRatePct, min: 0, max: 100 }) ?? 9.65,
-    siscomexFeeUsd: readNumberField(fObj, 'siscomexFeeUsd', issues, { defaultValue: DEFAULT_FORMAL_IMPORT_OPTIONS.siscomexFeeUsd, min: 0, max: 10_000 }) ?? 35,
+    siscomexFeeUsd: fObj['siscomexFeeUsd'] !== undefined && fObj['siscomexFeeUsd'] !== null
+      ? readNumberField(fObj, 'siscomexFeeUsd', issues, { min: 0, max: 10_000 })
+      : undefined,
     unitsPerShipment: readNumberField(fObj, 'unitsPerShipment', issues, { defaultValue: 1, min: 1, max: 1_000_000, integer: true }) ?? 1,
     icmsRatePct: fObj['icmsRatePct'] !== undefined && fObj['icmsRatePct'] !== null
       ? readNumberField(fObj, 'icmsRatePct', issues, { min: 0, exclusiveMax: 100 })
@@ -380,7 +393,7 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
     goodsOrigin: readEnumField<GoodsOrigin>(fObj, 'goodsOrigin', VALID_GOODS_ORIGIN, issues, 'imported') ?? 'imported',
   };
 
-  // Support both flat convenience fields (channel, retailPriceBrl, targetMarginPct) and nested marketplace object.
+  // Support both flat convenience fields (channel, retailPriceBrl, targetMarginPct, shippingCostBrl) and nested marketplace object.
   const marketRaw = obj['marketplace'] === undefined || obj['marketplace'] === null
     ? {}
     : asObject(obj['marketplace']);
@@ -392,6 +405,7 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
     channel: mObj['channel'] ?? obj['channel'],
     retailPriceBrl: mObj['retailPriceBrl'] ?? obj['retailPriceBrl'],
     targetMarginPct: mObj['targetMarginPct'] ?? obj['targetMarginPct'],
+    shippingCostBrl: mObj['shippingCostBrl'] ?? obj['shippingCostBrl'],
     tiktokShippingProgram: mObj['tiktokShippingProgram'],
     mercadoLivrePlan: mObj['mercadoLivrePlan'],
     mercadoLivreFulfillment: mObj['mercadoLivreFulfillment'],
@@ -401,6 +415,7 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
   const channel = readEnumField<MarketplaceChannel>(mergedMarket, 'channel', VALID_CHANNELS, issues);
   const retailPriceBrl = readNumberField(mergedMarket, 'retailPriceBrl', issues, { min: 0.01, max: 1_000_000 });
   const targetMarginPct = readNumberField(mergedMarket, 'targetMarginPct', issues, { min: 0, exclusiveMax: 95 });
+  const shippingCostBrl = readNumberField(mergedMarket, 'shippingCostBrl', issues, { min: 0, max: 100_000 });
 
   let tiktokShippingProgram = true;
   if (mergedMarket['tiktokShippingProgram'] !== undefined && mergedMarket['tiktokShippingProgram'] !== null) {
@@ -419,6 +434,7 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
     channel,
     retailPriceBrl,
     targetMarginPct,
+    shippingCostBrl,
     tiktokShippingProgram,
     mercadoLivrePlan: readEnumField<MercadoLivrePlan>(mergedMarket, 'mercadoLivrePlan', VALID_ML_PLANS, issues, 'classico') ?? 'classico',
     mercadoLivreFulfillment: readEnumField<MercadoLivreFulfillment>(
@@ -552,9 +568,16 @@ export function calculateFormalImport(params: {
   const cofinsUsd = customsValueUsd * (opts.cofinsRatePct / 100);
 
   const units = Math.max(1, opts.unitsPerShipment);
-  const siscomexFeeAllocatedUsd = opts.siscomexFeeUsd / units;
+  const siscomexFeePerShipmentUsd = opts.siscomexFeeUsd !== undefined
+    ? opts.siscomexFeeUsd
+    : DEFAULT_SISCOMEX_FEE_BRL / usdBrlRate;
+  const siscomexFeePerShipmentBrl = opts.siscomexFeeUsd !== undefined
+    ? opts.siscomexFeeUsd * usdBrlRate
+    : DEFAULT_SISCOMEX_FEE_BRL;
+  const siscomexFeeAllocatedUsd = siscomexFeePerShipmentUsd / units;
 
   const icmsRatePct = opts.icmsRatePct ?? getInternalIcmsPct(destinationUf);
+  const fecpPct = opts.icmsRatePct === undefined ? getStateFecpPct(destinationUf) : 0;
   const icmsRate = icmsRatePct / 100;
   const icmsBaseUsd = (customsValueUsd + iiUsd + ipiUsd + pisUsd + cofinsUsd + siscomexFeeAllocatedUsd) / (1 - icmsRate);
   const icmsUsd = icmsBaseUsd * icmsRate;
@@ -584,10 +607,12 @@ export function calculateFormalImport(params: {
     pisUsd: round2(pisUsd),
     cofinsRatePct: opts.cofinsRatePct,
     cofinsUsd: round2(cofinsUsd),
-    siscomexFeePerShipmentUsd: round2(opts.siscomexFeeUsd),
+    siscomexFeePerShipmentUsd: round2(siscomexFeePerShipmentUsd),
+    siscomexFeePerShipmentBrl: round2(siscomexFeePerShipmentBrl),
     unitsPerShipment: units,
     siscomexFeeAllocatedUsd: round2(siscomexFeeAllocatedUsd),
     icmsRatePct,
+    fecpPct,
     icmsBaseUsd: round2(icmsBaseUsd),
     icmsUsd: round2(icmsUsd),
     interstateIcmsPct,
@@ -653,7 +678,7 @@ const MARKETPLACE_META: Record<
     ],
     notes: [
       'Classico ranges 10%-14% (benchmark 12%); Premium ranges 15%-19% (benchmark 17%).',
-      'Flex/Self orders below R$79 add R$6.75 fixed fee; Full/Coleta/Agencia use R$0 fixed fee.',
+      'Full/Coleta/Agencia include 2026 ~300g baseline handling/shipping fee estimate (<R$19 capped at 50% of price, R$19-78.99 R$7.50, >=R$79 mandatory free shipping R$16.00; pass shippingCostBrl to override). Flex/Self <R$79 adds R$6.75 fixed fee.',
     ],
   },
   shopee_br: {
@@ -710,6 +735,17 @@ const MARKETPLACE_META: Record<
 
 const TIKTOK_SHIPPING_PROGRAM_RATE = 0.06;
 const TIKTOK_SHIPPING_PROGRAM_CAP_BRL = 50;
+const ML_FULL_LOW_PRICE_CAP_RATE = 0.5;
+const ML_FULL_MID_TIER_SHIPPING_BRL = 7.5;
+const ML_FULL_FREE_SHIPPING_BRL = 16;
+const ML_FULL_MID_TIER_THRESHOLD_BRL = 19;
+const ML_FULL_FREE_SHIPPING_THRESHOLD_BRL = 79;
+
+function isMercadoLivreVariableFulfillment(options: MarketplaceOptions): boolean {
+  return options.mercadoLivreFulfillment === 'full'
+    || options.mercadoLivreFulfillment === 'coleta'
+    || options.mercadoLivreFulfillment === 'agencia';
+}
 
 function getChannelTiers(channel: MarketplaceChannel, options: MarketplaceOptions): MarketplaceTierRule[] {
   switch (channel) {
@@ -761,12 +797,26 @@ function selectTier(tiers: readonly MarketplaceTierRule[], priceBrl: number): Ma
 }
 
 function computeShippingProgramFee(channel: MarketplaceChannel, priceBrl: number, options: MarketplaceOptions): number {
-  if (channel !== 'tiktok_shop_br' || !options.tiktokShippingProgram) return 0;
-  return Math.min(priceBrl * TIKTOK_SHIPPING_PROGRAM_RATE, TIKTOK_SHIPPING_PROGRAM_CAP_BRL);
+  if (channel === 'tiktok_shop_br') {
+    if (!options.tiktokShippingProgram) return 0;
+    return Math.min(priceBrl * TIKTOK_SHIPPING_PROGRAM_RATE, TIKTOK_SHIPPING_PROGRAM_CAP_BRL);
+  }
+  if (channel === 'mercadolivre' && isMercadoLivreVariableFulfillment(options)) {
+    if (options.shippingCostBrl !== undefined) return options.shippingCostBrl;
+    if (priceBrl < ML_FULL_MID_TIER_THRESHOLD_BRL) {
+      return Math.min(priceBrl * ML_FULL_LOW_PRICE_CAP_RATE, ML_FULL_MID_TIER_SHIPPING_BRL);
+    }
+    if (priceBrl < ML_FULL_FREE_SHIPPING_THRESHOLD_BRL) {
+      return ML_FULL_MID_TIER_SHIPPING_BRL;
+    }
+    return ML_FULL_FREE_SHIPPING_BRL;
+  }
+  return 0;
 }
 
 /**
- * Closed-form minimum retail price across piecewise fee tiers (and TikTok's R$50 shipping cap)
+ * Closed-form minimum retail price across piecewise fee tiers (TikTok's R$50 shipping cap
+ * and Mercado Livre 2026 Full/Coleta/Agencia baseline handling/shipping tiers)
  * that achieves at least `targetMarginRatio` net margin over `landedCostBrl`.
  */
 function solvePriceForTargetMargin(
@@ -778,12 +828,11 @@ function solvePriceForTargetMargin(
 ): number | null {
   const hasTiktokCap = channel === 'tiktok_shop_br' && options.tiktokShippingProgram;
   const capSplitPrice = TIKTOK_SHIPPING_PROGRAM_CAP_BRL / TIKTOK_SHIPPING_PROGRAM_RATE;
+  const hasMlVariableShipping = channel === 'mercadolivre' && isMercadoLivreVariableFulfillment(options);
 
   for (const tier of tiers) {
     const segments: Array<{ lo: number; hi: number | null; extraPct: number; extraFixed: number }> = [];
-    if (!hasTiktokCap) {
-      segments.push({ lo: tier.minPriceBrl, hi: tier.maxPriceBrl, extraPct: 0, extraFixed: 0 });
-    } else {
+    if (hasTiktokCap) {
       const tierHi = tier.maxPriceBrl;
       if (tier.minPriceBrl < capSplitPrice) {
         segments.push({
@@ -801,6 +850,24 @@ function solvePriceForTargetMargin(
           extraFixed: TIKTOK_SHIPPING_PROGRAM_CAP_BRL,
         });
       }
+    } else if (hasMlVariableShipping) {
+      if (options.shippingCostBrl !== undefined) {
+        segments.push({
+          lo: tier.minPriceBrl,
+          hi: tier.maxPriceBrl,
+          extraPct: 0,
+          extraFixed: options.shippingCostBrl,
+        });
+      } else {
+        const capPrice = ML_FULL_MID_TIER_SHIPPING_BRL / ML_FULL_LOW_PRICE_CAP_RATE; // R$ 15.00
+        segments.push(
+          { lo: 0, hi: capPrice, extraPct: ML_FULL_LOW_PRICE_CAP_RATE, extraFixed: 0 },
+          { lo: capPrice, hi: ML_FULL_FREE_SHIPPING_THRESHOLD_BRL, extraPct: 0, extraFixed: ML_FULL_MID_TIER_SHIPPING_BRL },
+          { lo: ML_FULL_FREE_SHIPPING_THRESHOLD_BRL, hi: null, extraPct: 0, extraFixed: ML_FULL_FREE_SHIPPING_BRL },
+        );
+      }
+    } else {
+      segments.push({ lo: tier.minPriceBrl, hi: tier.maxPriceBrl, extraPct: 0, extraFixed: 0 });
     }
 
     for (const seg of segments) {
@@ -916,6 +983,15 @@ export function calculateMarketplaceMargin(params: {
   const netProfitBrl = retailPriceBrl - landedCostBrl - totalMarketplaceFeesBrl;
   const netMarginPct = (netProfitBrl / retailPriceBrl) * 100;
 
+  const notes = [...meta.notes];
+  if (channel === 'mercadolivre' && isMercadoLivreVariableFulfillment(options)) {
+    if (options.shippingCostBrl !== undefined) {
+      notes.push(`Custom shippingCostBrl override applied: R$${round2(options.shippingCostBrl).toFixed(2)}.`);
+    } else {
+      notes.push('Includes 2026 ~300g baseline handling/shipping fee estimate (pass shippingCostBrl to override).');
+    }
+  }
+
   return {
     channel,
     label: meta.label,
@@ -935,7 +1011,7 @@ export function calculateMarketplaceMargin(params: {
     breakEvenRetailPriceBrl,
     cliffWarnings: detectPriceCliffs(channel, retailPriceBrl),
     requiresLocalCnpj: meta.requiresLocalCnpj,
-    notes: [...meta.notes],
+    notes,
   };
 }
 

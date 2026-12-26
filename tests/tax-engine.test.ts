@@ -33,9 +33,11 @@ describe('27-UF ICMS / DIFAL tables', () => {
     assert.equal(REMESSA_CONFORME_ICMS_PCT.PA, 19);
     assert.equal(REMESSA_CONFORME_ICMS_PCT.SP, 17);
     assert.equal(REMESSA_CONFORME_ICMS_PCT.AC, 20);
-    assert.equal(REMESSA_CONFORME_ICMS_PCT.AP, 18);
+    assert.equal(REMESSA_CONFORME_ICMS_PCT.AP, 17);
     assert.equal(STATE_INTERNAL_ICMS_PCT.MA, 23);
     assert.equal(STATE_INTERNAL_ICMS_PCT.PI, 22.5);
+    assert.equal(STATE_INTERNAL_ICMS_PCT.RJ, 22);
+    assert.equal(STATE_INTERNAL_ICMS_PCT.SE, 20);
   });
 
   it('computes interstate ICMS and DIFAL per Resolucao do Senado 22/1989 and 13/2012', () => {
@@ -44,7 +46,7 @@ describe('27-UF ICMS / DIFAL tables', () => {
 
     // Domestic SP -> Sul/Sudeste (except ES) = 12%; SP -> ES/Norte/Nordeste/CO = 7%
     assert.equal(getInterstateIcmsPct('SP', 'RJ', 'domestic'), 12);
-    assert.equal(computeDifalPct('SP', 'RJ', 'domestic'), 8); // 20 - 12
+    assert.equal(computeDifalPct('SP', 'RJ', 'domestic'), 10); // 22 (20% + 2% FECP) - 12
     assert.equal(getInterstateIcmsPct('SP', 'BA', 'domestic'), 7);
     assert.equal(computeDifalPct('SP', 'BA', 'domestic'), 13.5); // 20.5 - 7
     assert.equal(getInterstateIcmsPct('SP', 'ES', 'domestic'), 7);
@@ -57,7 +59,7 @@ describe('27-UF ICMS / DIFAL tables', () => {
 
     // Imported interstate goods carry flat 4%
     assert.equal(getInterstateIcmsPct('SP', 'RJ', 'imported'), 4);
-    assert.equal(computeDifalPct('SP', 'RJ', 'imported'), 16); // 20 - 4
+    assert.equal(computeDifalPct('SP', 'RJ', 'imported'), 18); // 22 (20% + 2% FECP) - 4
     assert.equal(getInterstateIcmsPct('SC', 'MA', 'imported'), 4);
     assert.equal(computeDifalPct('SC', 'MA', 'imported'), 19); // 23 - 4
   });
@@ -155,20 +157,21 @@ describe('Formal import cascading tax calculation', () => {
 
     // ii=18, ipiBase=118, ipi=11.8, pis=2.1, cofins=9.65, siscomex=3.5
     // baseBeforeIcms = 100 + 18 + 11.8 + 2.1 + 9.65 + 3.5 = 145.05
-    // icmsBase (RJ internal 20%) = 145.05 / 0.8 = 181.3125
-    // icms = 36.2625
+    // icmsBase (RJ internal 20% + 2% FECP = 22%) = 145.05 / 0.78 = 185.9615...
+    // icms = 40.9115...
     assert.equal(res.iiUsd, 18);
     assert.equal(res.ipiBaseUsd, 118);
     assert.equal(res.ipiUsd, 11.8);
     assert.equal(res.pisUsd, 2.1);
     assert.equal(res.cofinsUsd, 9.65);
     assert.equal(res.siscomexFeeAllocatedUsd, 3.5);
-    assert.equal(res.icmsRatePct, 20);
-    assert.equal(res.icmsBaseUsd, 181.31);
-    assert.equal(res.icmsUsd, 36.26);
-    assert.equal(res.landedCostUsd, 181.31);
+    assert.equal(res.icmsRatePct, 22);
+    assert.equal(res.fecpPct, 2);
+    assert.equal(res.icmsBaseUsd, 185.96);
+    assert.equal(res.icmsUsd, 40.91);
+    assert.equal(res.landedCostUsd, 185.96);
     assert.equal(res.interstateIcmsPct, 4);
-    assert.equal(res.difalPct, 16);
+    assert.equal(res.difalPct, 18);
   });
 
   it('compares RTS and formal import and picks the cheaper eligible regime', () => {

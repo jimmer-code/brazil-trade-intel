@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { DEFAULT_USD_BRL_FALLBACK, evaluateLandedCost, parseLandedCostRequest } from '../tax-engine.ts';
+import type { BrazilUfCode, MarketplaceChannel } from '../types.ts';
 import { BASE_CSS, BRAND_MARK_SVG, escapeHtml } from './theme.ts';
 
 let cachedAppsScript: string | null = null;
@@ -10,14 +12,87 @@ function loadAppsScriptTemplate(): string {
   return cachedAppsScript;
 }
 
-// Sample rows for the spreadsheet preview. Outputs are the real engine results at the
-// reference FX (R$ 5.50) with the formula's default freight of $5.
-const SAMPLE_ROWS: ReadonlyArray<{ sku: string; fob: string; uf: string; price: string; landed: string; cliff: string; warn: boolean }> = [
-  { sku: 'LED lamp · Shopee', fob: '15.00', uf: 'SP', price: '199.00', landed: '$24.10 | (R$132.53) | RTS | ICMS 17% | Margin 9.3%', cliff: 'Crossed Shopee R$100 fee cliff: fixed fee is R$20.00/item', warn: true },
-  { sku: 'Phone case · ML', fob: '12.00', uf: 'RJ', price: '159.00', landed: '$20.48 | (R$112.65) | RTS | ICMS 17% | Margin 17.1%', cliff: 'Crossed Mercado Livre R$79 free-shipping cliff', warn: true },
-  { sku: 'Hair clip · TikTok', fob: '9.00', uf: 'MG', price: '119.00', landed: '$16.87 | (R$92.77) | RTS | ICMS 17% | Margin 5.0%', cliff: 'Above TikTok Shop R$50 tier: fee shifts to 6% + R$6.00', warn: false },
-  { sku: 'Sticker set · Shopee', fob: '8.00', uf: 'PA', price: '79.90', landed: '$16.05 | (R$88.27) | RTS | ICMS 19% | Margin -36.1%', cliff: 'Approaching Shopee R$80 fee cliff', warn: true },
+interface SampleSkuSpec {
+  sku: string;
+  fobUsd: number;
+  freightUsd: number;
+  uf: BrazilUfCode;
+  channel: MarketplaceChannel;
+  retailPriceBrl: number;
+}
+
+const SAMPLE_SPECS: readonly SampleSkuSpec[] = [
+  { sku: 'LED lamp · Shopee', fobUsd: 15, freightUsd: 5, uf: 'SP', channel: 'shopee_br', retailPriceBrl: 199 },
+  { sku: 'Phone case · ML', fobUsd: 12, freightUsd: 5, uf: 'RJ', channel: 'mercadolivre', retailPriceBrl: 159 },
+  { sku: 'Hair clip · TikTok', fobUsd: 9, freightUsd: 5, uf: 'MG', channel: 'tiktok_shop_br', retailPriceBrl: 119 },
+  { sku: 'Sticker set · Shopee', fobUsd: 8, freightUsd: 5, uf: 'PA', channel: 'shopee_br', retailPriceBrl: 79.9 },
 ];
+
+function computeSampleRow(spec: SampleSkuSpec): {
+  sku: string;
+  fob: string;
+  uf: string;
+  price: string;
+  landed: string;
+  cliff: string;
+  warn: boolean;
+} {
+  const parsed = parseLandedCostRequest({
+    fobUsd: spec.fobUsd,
+    freightUsd: spec.freightUsd,
+    destinationUf: spec.uf,
+    channel: spec.channel,
+    retailPriceBrl: spec.retailPriceBrl,
+    usdBrlRate: DEFAULT_USD_BRL_FALLBACK,
+  });
+  if (!parsed.ok) {
+    throw new Error(`Invalid sheets sample spec for ${spec.sku}: ${parsed.error.message}`);
+  }
+  const lc = evaluateLandedCost(parsed.value, DEFAULT_USD_BRL_FALLBACK);
+  const mp = lc.marketplaces[0]!;
+  const isRts = lc.recommendedRegime === 'remessa_conforme' && Boolean(lc.remessaConforme?.eligible);
+  const icmsPct = isRts
+    ? lc.remessaConforme!.icmsRatePct
+    : lc.formalImport?.icmsRatePct ?? lc.stateReference.internalIcmsPct;
+  const regimeShort = isRts ? 'RTS' : 'Formal';
+  const parts = [
+    `$${lc.activeLandedCostUsd.toFixed(2)}`,
+    `(R$${lc.activeLandedCostBrl.toFixed(2)})`,
+    regimeShort,
+    `ICMS ${icmsPct}%`,
+  ];
+  if (typeof mp.netMarginPct === 'number') {
+    parts.push(`Margin ${mp.netMarginPct.toFixed(1)}%`);
+  }
+  const cliff = mp.cliffWarnings[0];
+  return {
+    sku: spec.sku,
+    fob: spec.fobUsd.toFixed(2),
+    uf: spec.uf,
+    price: spec.retailPriceBrl.toFixed(2),
+    landed: parts.join(' | '),
+    cliff: cliff ? cliff.message : 'OK - No cliff triggered',
+    warn: cliff?.severity === 'warning',
+  };
+}
+
+// Sample rows for the spreadsheet preview, computed dynamically by the real tax engine
+// at DEFAULT_USD_BRL_FALLBACK with the formula's default $5 freight.
+const SAMPLE_ROWS = SAMPLE_SPECS.map(computeSampleRow);
+
+const EXAMPLE_FORMULA_OUTPUT = (() => {
+  const parsed = parseLandedCostRequest({
+    fobUsd: 25,
+    freightUsd: 5,
+    destinationUf: 'PA',
+    channel: 'shopee_br',
+    retailPriceBrl: 85,
+    usdBrlRate: DEFAULT_USD_BRL_FALLBACK,
+  });
+  if (!parsed.ok) return '$37.04 | (R$210.37) | RTS | ICMS 19% | Margin ...';
+  const lc = evaluateLandedCost(parsed.value, DEFAULT_USD_BRL_FALLBACK);
+  return `$${lc.activeLandedCostUsd.toFixed(2)} | (R$${lc.activeLandedCostBrl.toFixed(2)}) | RTS | ICMS ${lc.remessaConforme?.icmsRatePct ?? 19}% | Margin ...`;
+})();
 
 const SHEETS_CSS = `
     .hero { position: relative; padding: 56px 0 64px; overflow: hidden; }
@@ -216,7 +291,7 @@ export function renderSheetsHtml(): string {
                 <tr>
                   <td><code>=BR_LANDED_COST(fobUsd, uf, channel, retailPriceBrl, [freightUsd])</code></td>
                   <td><code>=BR_LANDED_COST(25, "PA", "shopee_br", 85)</code></td>
-                  <td><code>$37.04 | (R$203.72) | RTS | ICMS 19% | Margin ...</code></td>
+                  <td><code>${escapeHtml(EXAMPLE_FORMULA_OUTPUT)}</code></td>
                 </tr>
                 <tr>
                   <td><code>=BR_CLIFF_ALERT(fobUsd, uf, channel, retailPriceBrl, [freightUsd])</code></td>

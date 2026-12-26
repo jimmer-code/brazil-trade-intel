@@ -125,11 +125,36 @@ export function parseRequestUrl(rawUrl: string | undefined, hostHeader?: string 
   }
 }
 
+const PUBLIC_CORS_EXACT_PATHS: ReadonlySet<string> = new Set([
+  '/mcp',
+  '/v1/demo/landed-cost',
+  '/v1/landed-cost',
+  '/v1/sheets/calc',
+  '/openapi.json',
+  '/llms.txt',
+  '/ai.txt',
+  '/mcp/.well-known/glama.json',
+]);
+
+const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Glama-Key, Mcp-Session-Id',
+  'Access-Control-Expose-Headers': 'X-Credits-Remaining, X-Credits-Charged',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+};
+
+function isPublicCorsPath(path: string): boolean {
+  return PUBLIC_CORS_EXACT_PATHS.has(path) || path.startsWith('/.well-known/');
+}
+
 function setSecurityHeaders(res: ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (!res.hasHeader('Cross-Origin-Resource-Policy')) {
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  }
 }
 
 function sendJson(
@@ -600,10 +625,18 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return {};
     }
 
+    const hasId = Object.prototype.hasOwnProperty.call(payload, 'id') && payload['id'] !== undefined;
     const id = (typeof payload['id'] === 'string' || typeof payload['id'] === 'number' || payload['id'] === null)
       ? payload['id']
       : null;
     const method = payload['method'];
+
+    if (!hasId && method.startsWith('notifications/')) {
+      setSecurityHeaders(res);
+      res.writeHead(202);
+      res.end();
+      return { note: `mcp_notification:${method}` };
+    }
 
     if (method === 'initialize') {
       sendJson(res, 200, {
@@ -623,7 +656,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
 
     if (method === 'notifications/initialized') {
       setSecurityHeaders(res);
-      res.writeHead(204);
+      res.writeHead(202);
       res.end();
       return { note: 'mcp_initialized' };
     }
@@ -774,7 +807,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return { keyPrefix: debit.keyPrefix, note: `mcp:${toolName}` };
     }
 
-    jsonRpcError(res, 404, id, -32601, `Method not found: ${method}`);
+    jsonRpcError(res, 200, id, -32601, `Method not found: ${method}`);
     return {};
   }
 
@@ -1421,6 +1454,19 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         const isHead = method === 'HEAD';
         const isReadMethod = method === 'GET' || isHead;
 
+        if (isPublicCorsPath(path)) {
+          for (const [headerName, headerValue] of Object.entries(PUBLIC_CORS_HEADERS)) {
+            res.setHeader(headerName, headerValue);
+          }
+          if (method === 'OPTIONS') {
+            setSecurityHeaders(res);
+            res.writeHead(204, { 'Access-Control-Max-Age': '86400' });
+            res.end();
+            meta = { note: 'cors_preflight' };
+            return;
+          }
+        }
+
         if (isReadMethod && (path === '/' || path === '/pt' || path === '/cn')) {
           const locale = path === '/pt' ? 'pt' : path === '/cn' ? 'cn' : 'en';
           const shareCtx = parseShareContext(url.searchParams);
@@ -1456,7 +1502,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
             res,
             405,
             { error: 'method_not_allowed', message: 'MCP Streamable HTTP endpoint accepts POST JSON-RPC 2.0 requests.' },
-            { Allow: 'POST' },
+            { Allow: 'POST, OPTIONS' },
             isHead,
           );
         } else if (isReadMethod && path === '/openapi.json') {

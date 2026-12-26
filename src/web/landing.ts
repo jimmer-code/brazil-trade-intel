@@ -63,8 +63,10 @@ interface ScriptCopy {
   formalName: string;
   saves: string;
   rtsIcmsNote: string;
+  formalIcmsNote: string;
   net: string;
   fixedFee: string;
+  shippingFee: string;
   ineligible: string;
   rtsCap: string;
   calculating: string;
@@ -196,7 +198,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     shareCopied: 'Shareable link copied!',
     staleHint: 'Inputs changed — recalculate to update.',
     rateNote: 'Rate limit: 15 req/min per IP',
-    fxNote: 'Demo uses the reference USD/BRL rate (R$ 5.50). Paid keys use live BCB PTAX, CEP routing, Comex Stat & ANVISA checks.',
+    fxNote: 'Demo uses the reference USD/BRL rate (R$ 5.68). Paid keys use live BCB PTAX, CEP routing, Comex Stat & ANVISA checks.',
     resRegimeLabel: 'Recommended regime',
     resSavingsPlaceholder: 'Submit to compare RTS vs. formal',
     resLandedLabel: 'Active landed cost',
@@ -247,8 +249,10 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
       formalName: 'Formal Import',
       saves: 'Saves {x} vs. the alternative',
       rtsIcmsNote: 'UF {uf} · {pct}% RTS ICMS',
+      formalIcmsNote: 'UF {uf} · {pct}% Formal ICMS',
       net: 'Net',
       fixedFee: 'fixed',
+      shippingFee: 'shipping/handling',
       ineligible: 'Ineligible',
       rtsCap: 'Over the $3,000 RTS cap',
       calculating: 'Calculating…',
@@ -302,7 +306,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     shareCopied: 'Link copiado!',
     staleHint: 'Dados alterados — recalcule para atualizar.',
     rateNote: 'Limite: 15 req/min por IP',
-    fxNote: 'A demo usa câmbio de referência USD/BRL R$ 5,50. Chaves pagas consultam PTAX BCB ao vivo, CEP, Comex Stat e ANVISA.',
+    fxNote: 'A demo usa câmbio de referência USD/BRL R$ 5,68. Chaves pagas consultam PTAX BCB ao vivo, CEP, Comex Stat e ANVISA.',
     resRegimeLabel: 'Regime recomendado',
     resSavingsPlaceholder: 'Envie para comparar RTS vs. formal',
     resLandedLabel: 'Custo landed ativo',
@@ -353,8 +357,10 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
       formalName: 'Importação Formal',
       saves: 'Economiza {x} vs. a alternativa',
       rtsIcmsNote: 'UF {uf} · ICMS RTS {pct}%',
+      formalIcmsNote: 'UF {uf} · ICMS Formal {pct}%',
       net: 'Líquido',
       fixedFee: 'fixo',
+      shippingFee: 'envio/operação',
       ineligible: 'Inelegível',
       rtsCap: 'Acima do teto RTS de US$3.000',
       calculating: 'Calculando…',
@@ -408,7 +414,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     shareCopied: '诊断链接已复制！',
     staleHint: '参数已修改，请重新计算。',
     rateNote: '频率限制：15 次/分钟/IP',
-    fxNote: '演示采用 USD/BRL 参考汇率 R$ 5.50。付费 API Key 支持实时央行 PTAX 汇率、CEP 州识别、Comex Stat 与 ANVISA 查询。',
+    fxNote: '演示采用 USD/BRL 参考汇率 R$ 5.68。付费 API Key 支持实时央行 PTAX 汇率、CEP 州识别、Comex Stat 与 ANVISA 查询。',
     resRegimeLabel: '推荐清关方案',
     resSavingsPlaceholder: '提交后自动对比直邮与正式进口',
     resLandedLabel: '当前到手成本',
@@ -461,8 +467,10 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
       formalName: '正式进口',
       saves: '比另一方案省 {x}',
       rtsIcmsNote: '{uf} 州 · 直邮 ICMS {pct}%',
+      formalIcmsNote: '{uf} 州 · 正式进口 ICMS {pct}%',
       net: '净利',
       fixedFee: '固定费',
+      shippingFee: '物流/运费计划',
       ineligible: '不适用',
       rtsCap: '超过直邮 $3,000 上限',
       calculating: '计算中…',
@@ -504,9 +512,10 @@ function buildDynamicOg(locale: LandingLocale, ctx: ShareContext): { title: stri
 
   const lc = evaluateLandedCost(parsed.value, DEFAULT_USD_BRL_FALLBACK);
   const mp = lc.marketplaces[0];
-  const regimeShort = lc.recommendedRegime === 'remessa_conforme' ? 'RTS' : 'Formal';
-  const icms = lc.remessaConforme?.eligible
-    ? lc.remessaConforme.icmsRatePct
+  const isRts = lc.recommendedRegime === 'remessa_conforme' && Boolean(lc.remessaConforme?.eligible);
+  const regimeShort = isRts ? 'RTS' : 'Formal';
+  const icms = isRts
+    ? lc.remessaConforme!.icmsRatePct
     : lc.formalImport?.icmsRatePct ?? lc.stateReference.internalIcmsPct;
   const cliff = mp?.cliffWarnings?.[0];
 
@@ -1390,11 +1399,14 @@ export function renderLocalizedLandingHtml(
 
           var lc = data.landedCost;
           var mp = lc.marketplaces && lc.marketplaces[0] ? lc.marketplaces[0] : null;
-          var isRts = lc.recommendedRegime === 'remessa_conforme';
+          var isRts = lc.recommendedRegime === 'remessa_conforme' && !!(lc.remessaConforme && lc.remessaConforme.eligible);
+          var activeIcms = isRts
+            ? lc.remessaConforme.icmsRatePct
+            : (lc.formalImport ? lc.formalImport.icmsRatePct : lc.stateReference.internalIcmsPct);
           $('res-regime').textContent = isRts ? T.rtsName : T.formalName;
           $('res-savings').textContent = typeof lc.savingsUsd === 'number'
             ? fill(T.saves, { x: fmtUsd(lc.savingsUsd) })
-            : fill(T.rtsIcmsNote, { uf: lc.destinationUf, pct: lc.stateReference.remessaConformeIcmsPct });
+            : fill(isRts ? T.rtsIcmsNote : T.formalIcmsNote, { uf: lc.destinationUf, pct: activeIcms });
           $('res-landed-usd').textContent = fmtUsd(lc.activeLandedCostUsd);
           $('res-landed-brl').textContent = fmtBrl(lc.activeLandedCostBrl) + ' · FX ' + lc.usdBrlRate.toFixed(2);
 
@@ -1405,7 +1417,11 @@ export function renderLocalizedLandingHtml(
             marginEl.classList.add(mp.netMarginPct >= 0 ? 'pos' : 'neg');
             $('res-profit').textContent = T.net + ' ' + fmtBrl(mp.netProfitBrl) + ' / ' + fmtUsd(mp.netProfitUsd);
             $('res-breakeven').textContent = fmtBrl(mp.breakEvenRetailPriceBrl);
-            $('res-fees').textContent = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
+            var feeText = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
+            if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) {
+              feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
+            }
+            $('res-fees').textContent = feeText;
           }
 
           var rts = lc.remessaConforme && lc.remessaConforme.eligible ? lc.remessaConforme : null;
@@ -1453,71 +1469,7 @@ export function renderLocalizedLandingHtml(
 
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
-        document.querySelectorAll('.cn-checkout-form').forEach(function (cnForm) {
-        cnForm.addEventListener('submit', async function (ev) {
-          ev.preventDefault();
-          var sku = cnForm.getAttribute('data-cn-sku');
-          var emailInput = cnForm.querySelector('input[name="email"]');
-          var statusEl = cnForm.querySelector('.checkout-status');
-          var btn = cnForm.querySelector('button[type="submit"]');
-          statusEl.textContent = '正在创建面包多微信/支付宝订单…';
-          btn.disabled = true;
-          try {
-            var res = await fetch('/v1/cn/checkout', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ sku: sku, email: emailInput.value.trim() })
-            });
-            var data = await res.json();
-            if (!res.ok) {
-              statusEl.textContent = data.message || data.error || '暂时无法创建订单（HTTP ' + res.status + '）';
-              return;
-            }
-            if (data.checkoutUrl) {
-              statusEl.textContent = '正在跳转面包多微信/支付宝收银台…';
-              window.location.href = data.checkoutUrl;
-            }
-          } catch (e) {
-            statusEl.textContent = '网络异常，请稍后重试。';
-          } finally {
-            btn.disabled = false;
-          }
-        });
-      });
-
-      var claimForm = document.getElementById('cn-claim-form');
-      if (claimForm) {
-        claimForm.addEventListener('submit', async function (ev) {
-          ev.preventDefault();
-          var orderId = claimForm.querySelector('input[name="orderId"]').value.trim();
-          var email = claimForm.querySelector('input[name="email"]').value.trim();
-          var statusEl = document.getElementById('cn-claim-status');
-          var btn = claimForm.querySelector('button[type="submit"]');
-          statusEl.textContent = '正在向面包多核验订单…';
-          btn.disabled = true;
-          try {
-            var res = await fetch('/v1/cn/claim', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ orderId: orderId, email: email })
-            });
-            var data = await res.json();
-            if (!res.ok) {
-              statusEl.textContent = data.message || data.error || '核验失败（HTTP ' + res.status + '）';
-              return;
-            }
-            statusEl.textContent = data.idempotent
-              ? '该订单已发卡，剩余额度 ' + data.creditsRemaining + ' 次（请查收邮箱）。'
-              : '核验成功！API Key（' + (data.keyPrefix || '') + '…）已发送至您的邮箱，当前额度 ' + data.creditsRemaining + ' 次。';
-          } catch (e) {
-            statusEl.textContent = '网络异常，请稍后重试。';
-          } finally {
-            btn.disabled = false;
-          }
-        });
-      }
-
-      runDemoCalculation();
+        runDemoCalculation();
       });
 
       document.querySelectorAll('.checkout-form').forEach(function (checkoutForm) {
@@ -1669,6 +1621,8 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 - \`POST ${origin}/v1/landed-cost\` — Authenticated landed-cost & trade intel API (\`x-api-key\` or \`Authorization: Bearer\`; debits \`billableEvents\` credits; returns \`X-Credits-Remaining\`)
 - \`POST ${origin}/mcp\` — Streamable JSON-RPC 2.0 MCP server (\`initialize\`, \`tools/list\`, \`tools/call\` for \`calculate_brazil_landed_cost\` and \`get_brazil_trade_intel\`)
 - \`POST ${origin}/v1/checkout\` — Creates a Creem.io checkout session in USD (passes optional \`ref\` as \`metadata.affiliate_ref\`)
+- \`POST ${origin}/v1/cn/checkout\` — Creates a MianbaoduoPay RMB checkout URL (WeChat Pay / Alipay) for \`cn_starter_5k\` or \`cn_pro_25k\`
+- \`POST ${origin}/v1/cn/claim\` — Verifies a paid MianbaoduoPay order ID and idempotently issues & emails the API key
 - \`POST ${origin}/webhooks/creem\` — HMAC-SHA256 verified, idempotent Creem.io billing webhook
 - \`POST ${origin}/webhooks/mianbaoduo\` — Verified, idempotent MianbaoduoPay RMB billing webhook
 
@@ -1731,6 +1685,22 @@ export function renderOpenApiSpec(baseUrl = 'https://br.acity.me'): Record<strin
             ref: { type: 'string', maxLength: 64 },
           },
         },
+        CnCheckoutRequest: {
+          type: 'object',
+          required: ['sku', 'email'],
+          properties: {
+            sku: { type: 'string', enum: ['cn_starter_5k', 'cn_pro_25k'] },
+            email: { type: 'string', format: 'email' },
+          },
+        },
+        CnClaimRequest: {
+          type: 'object',
+          required: ['orderId', 'email'],
+          properties: {
+            orderId: { type: 'string', minLength: 4, maxLength: 128 },
+            email: { type: 'string', format: 'email' },
+          },
+        },
         SheetsCalcRequest: {
           type: 'object',
           required: ['fobUsd'],
@@ -1776,6 +1746,25 @@ export function renderOpenApiSpec(baseUrl = 'https://br.acity.me'): Record<strin
             '200': { description: 'Aggregate billing stats' },
             '401': { description: 'Missing or invalid admin bearer token' },
             '404': { description: 'ADMIN_TOKEN is not configured' },
+          },
+        },
+      },
+      '/v1/demo/landed-cost': {
+        post: {
+          summary: 'Rate-limited public landed-cost calculator demo (15 req/min/IP, external connectors disabled)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/LandedCostRequest' } },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Deterministic landed-cost evaluation using reference FX',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+            '400': { description: 'Validation error' },
+            '429': { description: 'Rate limit exceeded (15 req/min/IP)' },
           },
         },
       },
@@ -1852,6 +1841,41 @@ export function renderOpenApiSpec(baseUrl = 'https://br.acity.me'): Record<strin
             },
             '400': { description: 'Invalid planCode or email' },
             '503': { description: 'Creem billing is not configured' },
+          },
+        },
+      },
+      '/v1/cn/checkout': {
+        post: {
+          summary: 'Create a MianbaoduoPay RMB checkout URL (WeChat Pay / Alipay)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/CnCheckoutRequest' } },
+            },
+          },
+          responses: {
+            '200': { description: 'RMB checkout URL and SKU metadata' },
+            '400': { description: 'Invalid sku or email' },
+            '429': { description: 'Rate limit exceeded' },
+            '503': { description: 'MianbaoduoPay billing is not configured' },
+          },
+        },
+      },
+      '/v1/cn/claim': {
+        post: {
+          summary: 'Verify a paid MianbaoduoPay order ID and idempotently issue & email the API key',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/CnClaimRequest' } },
+            },
+          },
+          responses: {
+            '200': { description: 'Order verified and API key delivered (idempotent)' },
+            '400': { description: 'Invalid orderId or email' },
+            '402': { description: 'Order not paid or refunded' },
+            '429': { description: 'Rate limit exceeded' },
+            '503': { description: 'MianbaoduoPay billing is not configured' },
           },
         },
       },
