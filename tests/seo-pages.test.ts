@@ -212,6 +212,86 @@ describe('SEO calculator landing pages, sitemap, robots, and zero-PII PV stats',
       assert.ok(llmsTxt.includes('io.github.jimmer-code/brazil-trade-intel'));
       assert.ok(llmsTxt.includes('https://apify.com/jimmer_intel/or-tools-optimizer'));
       assert.ok(llmsTxt.includes('https://apify.com/jimmer_intel/global-macro-brief-intel'));
+      assert.ok(llmsTxt.includes('/.well-known/agent-card.json'));
+      assert.ok(llmsTxt.includes('/.well-known/mcp.json'));
+      assert.ok(llmsTxt.includes('/.well-known/pricing'));
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('serves A2A agent card, MCP manifest, machine-readable pricing, /ai.txt, and HEAD without inflating PV', async () => {
+    const ctx = await startSeoTestServer({ adminToken: 'discovery_admin_secret' });
+    try {
+      for (const path of ['/.well-known/agent-card.json', '/.well-known/agent.json']) {
+        const res = await fetch(`${ctx.baseUrl}${path}`);
+        assert.equal(res.status, 200, `${path} expected 200`);
+        assert.match(res.headers.get('content-type') ?? '', /^application\/json/i);
+        const card = (await res.json()) as {
+          name: string;
+          url: string;
+          interfaces: { mcp: { url: string; registryId: string } };
+          skills: Array<{ id: string }>;
+        };
+        assert.equal(card.name, 'Brazil Trade Intel');
+        assert.equal(card.url, 'https://br.acity.me');
+        assert.equal(card.interfaces.mcp.url, 'https://br.acity.me/mcp');
+        assert.equal(card.interfaces.mcp.registryId, 'io.github.jimmer-code/brazil-trade-intel');
+        assert.ok(card.skills.some(s => s.id === 'calculate_brazil_landed_cost'));
+        assert.ok(card.skills.some(s => s.id === 'get_brazil_trade_intel'));
+      }
+
+      for (const path of ['/.well-known/mcp.json', '/.well-known/mcp']) {
+        const res = await fetch(`${ctx.baseUrl}${path}`);
+        assert.equal(res.status, 200, `${path} expected 200`);
+        const manifest = (await res.json()) as { transport: string; endpoint: string; tools: Array<{ name: string }> };
+        assert.equal(manifest.transport, 'streamable-http');
+        assert.equal(manifest.endpoint, 'https://br.acity.me/mcp');
+        assert.equal(manifest.tools.length, 2);
+      }
+
+      for (const path of ['/.well-known/pricing', '/.well-known/monetization']) {
+        const res = await fetch(`${ctx.baseUrl}${path}`);
+        assert.equal(res.status, 200, `${path} expected 200`);
+        const pricing = (await res.json()) as {
+          currency: string;
+          plans: Array<{ code: string; priceUsd: number }>;
+          payPerCall: { glamaRouter: { url: string }; apifyPayPerEvent: { url: string } };
+        };
+        assert.equal(pricing.currency, 'USD');
+        assert.ok(pricing.plans.some(p => p.code === 'starter_credits' && p.priceUsd === 19));
+        assert.equal(pricing.payPerCall.glamaRouter.url, 'https://glama.ai/router/sellers/brazil-trade-intel');
+        assert.equal(pricing.payPerCall.apifyPayPerEvent.url, 'https://apify.com/jimmer_intel/brazil-trade-intel');
+      }
+
+      // /ai.txt alias matches /llms.txt
+      const aiTxtRes = await fetch(`${ctx.baseUrl}/ai.txt`);
+      assert.equal(aiTxtRes.status, 200);
+      assert.ok((await aiTxtRes.text()).startsWith('# Brazil Trade Intel'));
+
+      // Unsupported protocols remain honest 404s
+      assert.equal((await fetch(`${ctx.baseUrl}/.well-known/x402`)).status, 404);
+      assert.equal((await fetch(`${ctx.baseUrl}/.well-known/oauth-protected-resource`)).status, 404);
+
+      // HEAD works on public pages, discovery JSON, and SEO pages without counting PV
+      for (const headPath of ['/', '/cn', '/pt', '/llms.txt', '/.well-known/agent-card.json', '/pt/icms/sp']) {
+        const res = await fetch(`${ctx.baseUrl}${headPath}`, { method: 'HEAD' });
+        assert.equal(res.status, 200, `HEAD ${headPath} expected 200`);
+        assert.ok(Number(res.headers.get('content-length')) > 0, `HEAD ${headPath} should include content-length`);
+        assert.equal(await res.text(), '', `HEAD ${headPath} must have empty body`);
+      }
+
+      const headMcp = await fetch(`${ctx.baseUrl}/mcp`, { method: 'HEAD' });
+      assert.equal(headMcp.status, 405);
+      assert.equal(headMcp.headers.get('allow'), 'POST');
+      assert.equal(await headMcp.text(), '');
+
+      // Verify HEAD /pt/icms/sp did not record an SEO page view
+      const statsRes = await fetch(`${ctx.baseUrl}/v1/admin/stats`, {
+        headers: { authorization: 'Bearer discovery_admin_secret' },
+      });
+      const stats = (await statsRes.json()) as { seoTopPages: Array<{ path: string; views: number }> };
+      assert.deepEqual(stats.seoTopPages, []);
     } finally {
       await ctx.cleanup();
     }

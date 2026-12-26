@@ -27,6 +27,11 @@ import { evaluateBrazilTrade } from './service.ts';
 import { DEFAULT_USD_BRL_FALLBACK, parseLandedCostRequest } from './tax-engine.ts';
 import { BRAZIL_UF_CODES, ValidationError, type LandedCostRequest } from './types.ts';
 import {
+  renderAgentCardJson,
+  renderWellKnownMcpJson,
+  renderWellKnownPricingJson,
+} from './web/discovery.ts';
+import {
   parseShareContext,
   renderLlmsTxt,
   renderLocalizedLandingHtml,
@@ -132,14 +137,17 @@ function sendJson(
   status: number,
   body: unknown,
   extraHeaders: Record<string, string> = {},
+  isHead = false,
 ): void {
   setSecurityHeaders(res);
+  const serialized = JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
+    'content-length': String(Buffer.byteLength(serialized, 'utf8')),
     'cache-control': 'no-store',
     ...extraHeaders,
   });
-  res.end(JSON.stringify(body));
+  res.end(isHead ? undefined : serialized);
 }
 
 function sendText(
@@ -148,13 +156,15 @@ function sendText(
   contentType: string,
   body: string,
   extraHeaders: Record<string, string> = {},
+  isHead = false,
 ): void {
   setSecurityHeaders(res);
   res.writeHead(status, {
     'content-type': contentType,
+    'content-length': String(Buffer.byteLength(body, 'utf8')),
     ...extraHeaders,
   });
-  res.end(body);
+  res.end(isHead ? undefined : body);
 }
 
 function extractApiKey(req: IncomingMessage): string | null {
@@ -1408,8 +1418,10 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           return;
         }
         path = url.pathname;
+        const isHead = method === 'HEAD';
+        const isReadMethod = method === 'GET' || isHead;
 
-        if (method === 'GET' && (path === '/' || path === '/pt' || path === '/cn')) {
+        if (isReadMethod && (path === '/' || path === '/pt' || path === '/cn')) {
           const locale = path === '/pt' ? 'pt' : path === '/cn' ? 'cn' : 'en';
           const shareCtx = parseShareContext(url.searchParams);
           const hasQuery = url.search.length > 0;
@@ -1421,36 +1433,46 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           const html = renderLocalizedLandingHtml(locale, shareCtx, { cnMianbaoduoEnabled });
           sendText(res, 200, 'text/html; charset=utf-8', html, {
             'cache-control': hasQuery ? 'public, max-age=60' : 'public, max-age=300',
-          });
-        } else if (method === 'GET' && path === '/sheets') {
-          sendText(res, 200, 'text/html; charset=utf-8', sheetsHtml, { 'cache-control': 'public, max-age=300' });
-        } else if (method === 'GET' && path === '/robots.txt') {
+          }, isHead);
+        } else if (isReadMethod && path === '/sheets') {
+          sendText(res, 200, 'text/html; charset=utf-8', sheetsHtml, { 'cache-control': 'public, max-age=300' }, isHead);
+        } else if (isReadMethod && path === '/robots.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
-          sendText(res, 200, 'text/plain; charset=utf-8', renderRobotsTxt(base), { 'cache-control': 'public, max-age=3600' });
-        } else if (method === 'GET' && path === '/sitemap.xml') {
+          sendText(res, 200, 'text/plain; charset=utf-8', renderRobotsTxt(base), { 'cache-control': 'public, max-age=3600' }, isHead);
+        } else if (isReadMethod && path === '/sitemap.xml') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           const lastmod = now().toISOString().slice(0, 10);
-          sendText(res, 200, 'application/xml; charset=utf-8', renderSitemapXml(base, lastmod), { 'cache-control': 'public, max-age=3600' });
-        } else if (method === 'GET' && path === '/llms.txt') {
+          sendText(res, 200, 'application/xml; charset=utf-8', renderSitemapXml(base, lastmod), { 'cache-control': 'public, max-age=3600' }, isHead);
+        } else if (isReadMethod && (path === '/llms.txt' || path === '/ai.txt')) {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
-          sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' });
-        } else if (method === 'GET' && path === `/${indexNowKey}.txt`) {
-          sendText(res, 200, 'text/plain; charset=utf-8', indexNowKey, { 'cache-control': 'public, max-age=86400' });
-        } else if (method === 'GET' && path === '/favicon.ico') {
+          sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' }, isHead);
+        } else if (isReadMethod && path === `/${indexNowKey}.txt`) {
+          sendText(res, 200, 'text/plain; charset=utf-8', indexNowKey, { 'cache-control': 'public, max-age=86400' }, isHead);
+        } else if (isReadMethod && path === '/favicon.ico') {
           const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#134e35"/><polygon points="16,5 28,16 16,27 4,16" fill="#eab308"/><circle cx="16" cy="16" r="4.5" fill="#134e35"/></svg>';
-          sendText(res, 200, 'image/svg+xml', svg, { 'cache-control': 'public, max-age=86400' });
-        } else if (method === 'GET' && path === '/mcp') {
+          sendText(res, 200, 'image/svg+xml', svg, { 'cache-control': 'public, max-age=86400' }, isHead);
+        } else if (isReadMethod && path === '/mcp') {
           sendJson(
             res,
             405,
             { error: 'method_not_allowed', message: 'MCP Streamable HTTP endpoint accepts POST JSON-RPC 2.0 requests.' },
             { Allow: 'POST' },
+            isHead,
           );
-        } else if (method === 'GET' && path === '/openapi.json') {
+        } else if (isReadMethod && path === '/openapi.json') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
-          sendJson(res, 200, renderOpenApiSpec(base), { 'cache-control': 'public, max-age=300' });
+          sendJson(res, 200, renderOpenApiSpec(base), { 'cache-control': 'public, max-age=300' }, isHead);
+        } else if (isReadMethod && (path === '/.well-known/agent-card.json' || path === '/.well-known/agent.json')) {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          sendJson(res, 200, renderAgentCardJson(base), { 'cache-control': 'public, max-age=300' }, isHead);
+        } else if (isReadMethod && (path === '/.well-known/mcp.json' || path === '/.well-known/mcp')) {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          sendJson(res, 200, renderWellKnownMcpJson(base), { 'cache-control': 'public, max-age=300' }, isHead);
+        } else if (isReadMethod && (path === '/.well-known/pricing' || path === '/.well-known/monetization')) {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          sendJson(res, 200, renderWellKnownPricingJson(base), { 'cache-control': 'public, max-age=300' }, isHead);
         } else if (
-          method === 'GET' &&
+          isReadMethod &&
           glamaClaimToken &&
           (path === '/.well-known/glama.json' || path === '/mcp/.well-known/glama.json')
         ) {
@@ -1462,8 +1484,9 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
               claim: glamaClaimToken,
             },
             { 'cache-control': 'public, max-age=300' },
+            isHead,
           );
-        } else if (method === 'GET' && path === '/v1/healthz') {
+        } else if (isReadMethod && path === '/v1/healthz') {
           const uptimeSec = Math.round((Date.now() - startedAtMs) / 1000);
           try {
             const dbOk = store.ping();
@@ -1472,14 +1495,14 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
               version: SERVICE_VERSION,
               dbOk,
               uptimeSec,
-            });
+            }, {}, isHead);
           } catch {
             sendJson(res, 503, {
               status: 'error',
               version: SERVICE_VERSION,
               dbOk: false,
               uptimeSec,
-            });
+            }, {}, isHead);
           }
         } else if (method === 'GET' && path === '/v1/admin/stats') {
           handleAdminStats(req, res);
@@ -1503,16 +1526,18 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           meta = await handleMianbaoduoWebhook(req, res);
         } else {
           const seoBase = resolvePublicBaseUrl(req, config.publicBaseUrl);
-          const seoHtml = method === 'GET' ? renderSeoPageHtml(path, seoBase, demoDefaultUsdBrl) : null;
+          const seoHtml = isReadMethod ? renderSeoPageHtml(path, seoBase, demoDefaultUsdBrl) : null;
           if (seoHtml !== null) {
-            try {
-              store.recordSeoPageView(path, now().toISOString().slice(0, 10));
-            } catch {
-              // Keep SEO page rendering resilient if stats write fails.
+            if (!isHead) {
+              try {
+                store.recordSeoPageView(path, now().toISOString().slice(0, 10));
+              } catch {
+                // Keep SEO page rendering resilient if stats write fails.
+              }
             }
-            sendText(res, 200, 'text/html; charset=utf-8', seoHtml, { 'cache-control': 'public, max-age=600' });
+            sendText(res, 200, 'text/html; charset=utf-8', seoHtml, { 'cache-control': 'public, max-age=600' }, isHead);
           } else {
-            sendJson(res, 404, { error: 'not_found', message: `No route for ${method} ${path}` });
+            sendJson(res, 404, { error: 'not_found', message: `No route for ${method} ${path}` }, {}, isHead);
           }
         }
       } catch (err) {

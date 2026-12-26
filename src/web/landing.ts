@@ -1657,7 +1657,10 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 - \`GET ${origin}/pt\` — Brazilian Portuguese landing page
 - \`GET ${origin}/cn\` — Simplified Chinese landing page (with RMB pricing)
 - \`GET ${origin}/sheets\` — Free Google Sheets & Feishu/Lark formula setup guide (50 free calls/mo)
-- \`GET ${origin}/llms.txt\` — Machine-readable summary for AI agents & search
+- \`GET ${origin}/llms.txt\` (alias \`/ai.txt\`) — Machine-readable summary for AI agents & search
+- \`GET ${origin}/.well-known/agent-card.json\` (alias \`/.well-known/agent.json\`) — A2A Agent Card discovery document
+- \`GET ${origin}/.well-known/mcp.json\` (alias \`/.well-known/mcp\`) — MCP Streamable HTTP discovery manifest
+- \`GET ${origin}/.well-known/pricing\` (alias \`/.well-known/monetization\`) — Machine-readable USD / pay-per-call pricing JSON
 - \`GET ${origin}/openapi.json\` — OpenAPI 3.1.0 specification
 - \`GET ${origin}/v1/healthz\` — Public liveness/DB status (\`{ status, version, dbOk, uptimeSec }\`)
 - \`GET ${origin}/v1/admin/stats\` — Aggregate non-PII billing stats (Bearer \`ADMIN_TOKEN\` required)
