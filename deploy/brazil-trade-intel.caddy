@@ -13,6 +13,11 @@ br.acity.me {
         -Server
     }
 
+    handle /google1c3c6562fdfa60c7.html {
+        header Content-Type "text/html; charset=utf-8"
+        respond "google-site-verification: google1c3c6562fdfa60c7.html" 200
+    }
+
     handle /store/wire2mcp* {
         reverse_proxy 127.0.0.1:4375
     }
