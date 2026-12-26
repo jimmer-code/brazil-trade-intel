@@ -13,12 +13,20 @@ br.acity.me {
         -Server
     }
 
-    reverse_proxy 127.0.0.1:4370 {
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        health_uri /v1/healthz
-        health_interval 30s
-        health_timeout 5s
+    handle /store/wire2mcp* {
+        reverse_proxy 127.0.0.1:4375
+    }
+
+    handle /store/epub* {
+        reverse_proxy 127.0.0.1:4380
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:4370 {
+            health_uri /v1/healthz
+            health_interval 30s
+            health_timeout 5s
+        }
     }
 
     log {
