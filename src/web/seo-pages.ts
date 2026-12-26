@@ -1743,6 +1743,8 @@ export function renderSitemapXml(baseUrl: string, lastmodDate: string): string {
     { path: '/pt', priority: '0.9' },
     { path: '/cn', priority: '0.9' },
     { path: '/sheets', priority: '0.8' },
+    { path: '/store/wire2mcp', priority: '0.9' },
+    { path: '/store/epub', priority: '0.9' },
     ...SEO_PAGE_SPECS.map(spec => ({
       path: spec.path,
       priority: spec.kind === 'scenario' ? '0.8' : '0.7',

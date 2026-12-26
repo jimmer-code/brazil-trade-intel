@@ -147,9 +147,9 @@ describe('SEO calculator landing pages, sitemap, robots, and zero-PII PV stats',
       assert.ok(xml.endsWith('</urlset>\n'));
 
       const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]!);
-      assert.equal(locs.length, 40); // /, /pt, /cn, /sheets + 36 SEO pages
-      assert.equal(new Set(locs).size, 40, 'sitemap URLs must be unique');
-      for (const basePath of ['/', '/pt', '/cn', '/sheets', ...getSeoPagePaths()]) {
+      assert.equal(locs.length, 42); // /, /pt, /cn, /sheets, /store/wire2mcp, /store/epub + 36 SEO pages
+      assert.equal(new Set(locs).size, 42, 'sitemap URLs must be unique');
+      for (const basePath of ['/', '/pt', '/cn', '/sheets', '/store/wire2mcp', '/store/epub', ...getSeoPagePaths()]) {
         assert.ok(locs.includes(`https://br.acity.me${basePath}`), `sitemap missing ${basePath}`);
       }
       assert.ok(xml.includes('<lastmod>2026-07-01</lastmod>'));
