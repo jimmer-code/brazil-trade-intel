@@ -1,0 +1,20 @@
+[Unit]
+Description=Brazil Trade Intel Daily Signal Generator (Zero-URL JSON + SVG)
+After=network-online.target brazil-trade-intel.service
+
+[Service]
+Type=oneshot
+User=brazil-trade-intel
+Group=brazil-trade-intel
+StateDirectory=brazil-trade-intel
+StateDirectoryMode=0750
+WorkingDirectory=/opt/brazil-trade-intel
+EnvironmentFile=-/etc/brazil-trade-intel/env
+ExecStart=/opt/node24/bin/node scripts/generate-daily-signal.ts --out-dir /var/lib/brazil-trade-intel/signals
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+MemoryMax=256M

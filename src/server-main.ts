@@ -25,6 +25,7 @@ const app = createAppServer({
   },
   glamaClaimToken: process.env['GLAMA_CLAIM_TOKEN'],
   glamaKey: process.env['GLAMA_KEY'],
+  indexNowKey: process.env['INDEXNOW_KEY'],
   delivery: {
     resendApiKey: process.env['RESEND_API_KEY'],
     resendFrom: process.env['RESEND_FROM'],

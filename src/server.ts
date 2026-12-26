@@ -46,6 +46,8 @@ const SHEETS_RATE_LIMIT_WINDOW_MS = 60_000;
 const SHEETS_FREE_MONTHLY_LIMIT = 50;
 const SHEETS_QUOTA_MESSAGE = 'Quota reached (50/mo) - unlock 5,000 SKUs for $19 at https://br.acity.me/#pricing';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const INDEXNOW_KEY_RE = /^[a-zA-Z0-9-]{8,128}$/;
+export const DEFAULT_INDEXNOW_KEY = 'b7e4c9a1f3d84206a5c1e9f0d2b48673';
 const SERVICE_VERSION = '0.1.0';
 
 export interface AccessLogEntry {
@@ -66,6 +68,7 @@ export interface AppServerConfig {
   mianbaoduoFetch?: typeof globalThis.fetch;
   glamaClaimToken?: string;
   glamaKey?: string;
+  indexNowKey?: string;
   delivery?: DeliveryConfig;
   allowDryRunDelivery?: boolean;
   adminToken?: string;
@@ -407,6 +410,10 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const glamaKey = (
     config.glamaKey !== undefined ? config.glamaKey : (env['GLAMA_KEY'] ?? '')
   ).trim();
+  const rawIndexNowKey = (
+    config.indexNowKey !== undefined ? config.indexNowKey : (env['INDEXNOW_KEY'] ?? '')
+  ).trim();
+  const indexNowKey = INDEXNOW_KEY_RE.test(rawIndexNowKey) ? rawIndexNowKey : DEFAULT_INDEXNOW_KEY;
   const trustProxy = config.trustProxy ?? false;
   const demoRateMax = config.demoRateLimitMax ?? DEMO_RATE_LIMIT_MAX;
   const checkoutRateMax = config.checkoutRateLimitMax ?? CHECKOUT_RATE_LIMIT_MAX;
@@ -1427,6 +1434,8 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         } else if (method === 'GET' && path === '/llms.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' });
+        } else if (method === 'GET' && path === `/${indexNowKey}.txt`) {
+          sendText(res, 200, 'text/plain; charset=utf-8', indexNowKey, { 'cache-control': 'public, max-age=86400' });
         } else if (method === 'GET' && path === '/favicon.ico') {
           const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#134e35"/><polygon points="16,5 28,16 16,27 4,16" fill="#eab308"/><circle cx="16" cy="16" r="4.5" fill="#134e35"/></svg>';
           sendText(res, 200, 'image/svg+xml', svg, { 'cache-control': 'public, max-age=86400' });

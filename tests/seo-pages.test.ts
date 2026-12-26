@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAppServer } from '../src/server.ts';
+import { createAppServer, DEFAULT_INDEXNOW_KEY } from '../src/server.ts';
 import { getSeoPagePaths } from '../src/web/seo-pages.ts';
 
 async function startSeoTestServer(overrides: { adminToken?: string; publicBaseUrl?: string; now?: () => Date } = {}) {
@@ -192,6 +192,26 @@ describe('SEO calculator landing pages, sitemap, robots, and zero-PII PV stats',
         assert.ok(html.includes('href="/cn/remessa-conforme-50-usd"'), `${landingPath} missing CN RTS link`);
         assert.ok(html.includes('href="/pt/icms/sp"'), `${landingPath} missing SP ICMS link`);
       }
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('serves the IndexNow verification key file and ecosystem cross-links in /llms.txt', async () => {
+    const ctx = await startSeoTestServer();
+    try {
+      const keyRes = await fetch(`${ctx.baseUrl}/${DEFAULT_INDEXNOW_KEY}.txt`);
+      assert.equal(keyRes.status, 200);
+      assert.match(keyRes.headers.get('content-type') ?? '', /^text\/plain; charset=utf-8/i);
+      assert.equal(await keyRes.text(), DEFAULT_INDEXNOW_KEY);
+
+      const llmsRes = await fetch(`${ctx.baseUrl}/llms.txt`);
+      assert.equal(llmsRes.status, 200);
+      const llmsTxt = await llmsRes.text();
+      assert.ok(llmsTxt.includes('https://glama.ai/router/sellers/brazil-trade-intel'));
+      assert.ok(llmsTxt.includes('io.github.jimmer-code/brazil-trade-intel'));
+      assert.ok(llmsTxt.includes('https://apify.com/jimmer_intel/or-tools-optimizer'));
+      assert.ok(llmsTxt.includes('https://apify.com/jimmer_intel/global-macro-brief-intel'));
     } finally {
       await ctx.cleanup();
     }

@@ -1636,9 +1636,14 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 - **Pro Monthly** (\`pro_monthly\`): $49/month — 25,000 credits/month | RMB: \`cn_pro_25k\` ¥349
 - **Scale Monthly** (\`scale_monthly\`): $149/month — 100,000 credits/month
 - **Apify Store Pay-Per-Event (PPE) & Standby MCP**: https://apify.com/jimmer_intel/brazil-trade-intel ($0.004 core / $0.001 CEP / $0.002 Comex Stat / $0.002 ANVISA)
+- **Glama Router Storefront (Pay-Per-Call MCP)**: https://glama.ai/router/sellers/brazil-trade-intel
 - **Official MCP Registry**: \`io.github.jimmer-code/brazil-trade-intel\` (https://registry.modelcontextprotocol.io)
 - **Partner Program (25% Lifetime + 5% Tier-2)**: https://affiliates.creem.io/join/brazil-trade-partners
 - **Open-Source Repository**: https://github.com/jimmer-code/brazil-trade-intel
+
+## Companion AI Agent & MCP Tools
+- **OR-Tools Optimizer**: https://apify.com/jimmer_intel/or-tools-optimizer — Deterministic Google OR-Tools CP-SAT 3D carton packing & $50 PO parcel splitting for Remessa Conforme (zero LLM hallucination).
+- **Global Macro Brief Intel**: https://apify.com/jimmer_intel/global-macro-brief-intel — 28 maritime chokepoints, macro calendar & structured geopolitical brief for AI agents.
 
 ## Coverage (2026)
 - **Remessa Conforme (RTS, Lei 15.502/2026 eff. 2026-05-12)**: <= USD 50 (0% II), > USD 50 to USD 3,000 (60% II minus USD 30 deduction), > USD 3,000 cap detection with formal import fallback.

@@ -47,6 +47,12 @@ PORT=4370 npm start
 - [MCP Registry Manifest](mcp-manifest.json)
 - [Environment Template](.env.example)
 
+## Related AI Agent & MCP Tools
+
+- **Glama Router Storefront**: https://glama.ai/router/sellers/brazil-trade-intel — Pay-per-call hosted MCP access for Brazil Trade Intel.
+- **OR-Tools Optimizer**: https://apify.com/jimmer_intel/or-tools-optimizer — Deterministic Google OR-Tools CP-SAT solver for 3D carton packing and $50 Remessa Conforme PO parcel splitting (zero LLM arithmetic hallucination).
+- **Global Macro Brief Intel**: https://apify.com/jimmer_intel/global-macro-brief-intel — Structured geopolitical & macro intelligence covering 28 maritime chokepoints and the global macro calendar for AI agents.
+
 ## License
 
 MIT

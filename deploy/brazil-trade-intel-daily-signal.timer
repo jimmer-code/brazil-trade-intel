@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Brazil Trade Intel daily signal refresh at 08:30 CST (00:30 UTC)
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+Unit=brazil-trade-intel-daily-signal.service
+
+[Install]
+WantedBy=timers.target

@@ -284,7 +284,9 @@ export async function generateDailySignal(options: {
 
 async function main(): Promise<void> {
   const offline = process.argv.includes('--offline');
-  const { payload, jsonPath, svgPath } = await generateDailySignal({ offline });
+  const outDirIdx = process.argv.indexOf('--out-dir');
+  const outDir = outDirIdx >= 0 && process.argv[outDirIdx + 1] ? process.argv[outDirIdx + 1] : undefined;
+  const { payload, jsonPath, svgPath } = await generateDailySignal({ offline, outDir });
   console.log(`Daily signal generated (mode=${payload.dataSnapshot.mode}, hasUrlInBody=${payload.hasUrlInBody}):`);
   console.log(`  JSON: ${jsonPath}`);
   console.log(`  SVG:  ${svgPath}`);
