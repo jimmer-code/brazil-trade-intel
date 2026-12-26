@@ -17,6 +17,7 @@ async function startTestServer(overrides: {
   mianbaoduo?: { devKey?: string; urlKeyStarter?: string; urlKeyPro?: string };
   mianbaoduoFetch?: typeof globalThis.fetch;
   glamaClaimToken?: string;
+  glamaKey?: string;
   sheetsRateLimitMax?: number;
   allowDryRunDelivery?: boolean;
   creemFetch?: typeof globalThis.fetch;
@@ -35,6 +36,7 @@ async function startTestServer(overrides: {
     mianbaoduo: overrides.mianbaoduo,
     mianbaoduoFetch: overrides.mianbaoduoFetch,
     glamaClaimToken: overrides.glamaClaimToken,
+    glamaKey: overrides.glamaKey,
     allowDryRunDelivery: overrides.allowDryRunDelivery ?? true,
     env: {
       CREEM_PRODUCT_STARTER: 'prod_starter_viral',
@@ -664,6 +666,72 @@ describe('Glama ownership claim & official Mianbaoduo order-detail verification'
       assert.equal(claimBody['idempotent'], true);
       assert.equal(claimBody['creditsRemaining'], 5000);
       assert.equal(delivered.length, 1);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('enforces Glama Router X-Glama-Key paywall with isError:true while keeping x-api-key and SEO routes working', async () => {
+    const ctx = await startTestServer({ glamaKey: 'glama_test_secret_999' });
+    try {
+      // SEO & protocol polish routes
+      const robots = await fetch(`${ctx.baseUrl}/robots.txt`);
+      assert.equal(robots.status, 200);
+      assert.ok((await robots.text()).includes('Sitemap:'));
+
+      const sitemap = await fetch(`${ctx.baseUrl}/sitemap.xml`);
+      assert.equal(sitemap.status, 200);
+      assert.ok((await sitemap.text()).includes('<urlset'));
+
+      const fav = await fetch(`${ctx.baseUrl}/favicon.ico`);
+      assert.equal(fav.status, 200);
+
+      const getMcp = await fetch(`${ctx.baseUrl}/mcp`);
+      assert.equal(getMcp.status, 405);
+      assert.equal(getMcp.headers.get('allow'), 'POST');
+
+      const rpcBody = JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'calculate_brazil_landed_cost',
+          arguments: { fobUsd: 25, freightUsd: 5, destinationUf: 'SP', usdBrlRate: 5.5 },
+        },
+      });
+
+      // Missing X-Glama-Key -> JSON-RPC 200 with isError:true & Glama Router purchase URL
+      const noKeyRes = await fetch(`${ctx.baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: rpcBody,
+      });
+      assert.equal(noKeyRes.status, 200);
+      const noKeyJson = (await noKeyRes.json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
+      assert.equal(noKeyJson.result.isError, true);
+      assert.ok(noKeyJson.result.content[0]!.text.includes('https://glama.ai/router/sellers/brazil-trade-intel/tools/calculate_brazil_landed_cost'));
+
+      // Wrong X-Glama-Key -> isError:true
+      const badKeyRes = await fetch(`${ctx.baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-glama-key': 'wrong_key' },
+        body: rpcBody,
+      });
+      assert.equal(badKeyRes.status, 200);
+      const badKeyJson = (await badKeyRes.json()) as { result: { isError: boolean } };
+      assert.equal(badKeyJson.result.isError, true);
+
+      // Valid X-Glama-Key -> succeeds with isError:false and X-Billing-Provider: glama-router
+      const okRes = await fetch(`${ctx.baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-glama-key': 'glama_test_secret_999' },
+        body: rpcBody,
+      });
+      assert.equal(okRes.status, 200);
+      assert.equal(okRes.headers.get('x-billing-provider'), 'glama-router');
+      const okJson = (await okRes.json()) as { result: { isError: boolean; structuredContent: { landedCost: { activeLandedCostUsd: number } } } };
+      assert.equal(okJson.result.isError, false);
+      assert.ok(okJson.result.structuredContent.landedCost.activeLandedCostUsd > 0);
     } finally {
       await ctx.cleanup();
     }

@@ -24,6 +24,7 @@ const app = createAppServer({
     urlKeyPro: process.env['MIANBAODUO_URLKEY_PRO'],
   },
   glamaClaimToken: process.env['GLAMA_CLAIM_TOKEN'],
+  glamaKey: process.env['GLAMA_KEY'],
   delivery: {
     resendApiKey: process.env['RESEND_API_KEY'],
     resendFrom: process.env['RESEND_FROM'],

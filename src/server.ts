@@ -65,6 +65,7 @@ export interface AppServerConfig {
   mianbaoduo?: MianbaoduoConfig;
   mianbaoduoFetch?: typeof globalThis.fetch;
   glamaClaimToken?: string;
+  glamaKey?: string;
   delivery?: DeliveryConfig;
   allowDryRunDelivery?: boolean;
   adminToken?: string;
@@ -403,6 +404,9 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const glamaClaimToken = (
     config.glamaClaimToken !== undefined ? config.glamaClaimToken : (env['GLAMA_CLAIM_TOKEN'] ?? '')
   ).trim();
+  const glamaKey = (
+    config.glamaKey !== undefined ? config.glamaKey : (env['GLAMA_KEY'] ?? '')
+  ).trim();
   const trustProxy = config.trustProxy ?? false;
   const demoRateMax = config.demoRateLimitMax ?? DEMO_RATE_LIMIT_MAX;
   const checkoutRateMax = config.checkoutRateLimitMax ?? CHECKOUT_RATE_LIMIT_MAX;
@@ -623,16 +627,41 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
 
     if (method === 'tools/call') {
       const rawKey = extractApiKey(req);
-      if (!rawKey) {
-        jsonRpcError(res, 401, id, -32001, 'Unauthorized: missing API key');
-        return { note: 'mcp_missing_key' };
-      }
+      const providedGlamaKey = typeof req.headers['x-glama-key'] === 'string'
+        ? req.headers['x-glama-key'].trim()
+        : '';
 
       const params = isPlainObject(payload['params']) ? payload['params'] : null;
       const toolName = typeof params?.['name'] === 'string' ? params['name'] : '';
       const rawArgs = params?.['arguments'];
 
-      if (toolName !== 'calculate_brazil_landed_cost' && toolName !== 'get_brazil_trade_intel') {
+      const isKnownTool = toolName === 'calculate_brazil_landed_cost' || toolName === 'get_brazil_trade_intel';
+
+      // Glama Router paid-call path: exact X-Glama-Key header verified in constant time.
+      const isValidGlamaCall = Boolean(glamaKey && providedGlamaKey && safeTokenEquals(providedGlamaKey, glamaKey));
+
+      if (!isValidGlamaCall && !rawKey) {
+        if (glamaKey && isKnownTool) {
+          sendJson(res, 200, {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `This tool is paid per call. Get it at https://glama.ai/router/sellers/brazil-trade-intel/tools/${toolName}`,
+                },
+              ],
+            },
+          });
+          return { note: providedGlamaKey ? 'mcp_glama_bad_key' : 'mcp_glama_paywall' };
+        }
+        jsonRpcError(res, 401, id, -32001, 'Unauthorized: missing API key');
+        return { note: 'mcp_missing_key' };
+      }
+
+      if (!isKnownTool) {
         jsonRpcError(res, 400, id, -32602, `Unknown tool: ${toolName || '(empty)'}`);
         return {};
       }
@@ -653,8 +682,27 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         return { note: 'mcp_validation_error' };
       }
 
+      if (isValidGlamaCall) {
+        const evaluation = await evaluateBrazilTrade(effectiveInput, { http: config.http, now });
+        sendJson(
+          res,
+          200,
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [{ type: 'text', text: JSON.stringify(evaluation) }],
+              structuredContent: evaluation,
+              isError: false,
+            },
+          },
+          { 'X-Billing-Provider': 'glama-router' },
+        );
+        return { note: `mcp_glama:${toolName}` };
+      }
+
       const maxCredits = computeMaxRequiredCredits(validated.value);
-      const inspection = store.inspectApiKey(rawKey);
+      const inspection = store.inspectApiKey(rawKey!);
       if (!inspection.ok) {
         if (inspection.reason === 'revoked') {
           jsonRpcError(res, 403, id, -32003, 'API key has been revoked');
@@ -672,7 +720,7 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       }
 
       const evaluation = await evaluateBrazilTrade(effectiveInput, { http: config.http, now });
-      const debit = store.consumeCredits(rawKey, evaluation.billableEvents, `mcp:${toolName}:${randomUUID()}`);
+      const debit = store.consumeCredits(rawKey!, evaluation.billableEvents, `mcp:${toolName}:${randomUUID()}`);
       if (!debit.ok) {
         if (debit.reason === 'revoked') {
           jsonRpcError(res, 403, id, -32003, 'API key has been revoked');
@@ -1379,6 +1427,33 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         } else if (method === 'GET' && path === '/llms.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' });
+        } else if (method === 'GET' && path === '/robots.txt') {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          sendText(res, 200, 'text/plain; charset=utf-8', `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`, {
+            'cache-control': 'public, max-age=3600',
+          });
+        } else if (method === 'GET' && path === '/sitemap.xml') {
+          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
+          const urls = ['/', '/pt', '/cn', '/sheets', '/llms.txt', '/openapi.json']
+            .map(u => `  <url><loc>${base}${u}</loc></url>`)
+            .join('\n');
+          sendText(
+            res,
+            200,
+            'application/xml; charset=utf-8',
+            `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+            { 'cache-control': 'public, max-age=3600' },
+          );
+        } else if (method === 'GET' && path === '/favicon.ico') {
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#134e35"/><polygon points="16,5 28,16 16,27 4,16" fill="#eab308"/><circle cx="16" cy="16" r="4.5" fill="#134e35"/></svg>';
+          sendText(res, 200, 'image/svg+xml', svg, { 'cache-control': 'public, max-age=86400' });
+        } else if (method === 'GET' && path === '/mcp') {
+          sendJson(
+            res,
+            405,
+            { error: 'method_not_allowed', message: 'MCP Streamable HTTP endpoint accepts POST JSON-RPC 2.0 requests.' },
+            { Allow: 'POST' },
+          );
         } else if (method === 'GET' && path === '/openapi.json') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendJson(res, 200, renderOpenApiSpec(base), { 'cache-control': 'public, max-age=300' });
