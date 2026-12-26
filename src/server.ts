@@ -1427,23 +1427,6 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
         } else if (method === 'GET' && path === '/llms.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendText(res, 200, 'text/plain; charset=utf-8', renderLlmsTxt(base), { 'cache-control': 'public, max-age=300' });
-        } else if (method === 'GET' && path === '/robots.txt') {
-          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
-          sendText(res, 200, 'text/plain; charset=utf-8', `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`, {
-            'cache-control': 'public, max-age=3600',
-          });
-        } else if (method === 'GET' && path === '/sitemap.xml') {
-          const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
-          const urls = ['/', '/pt', '/cn', '/sheets', '/llms.txt', '/openapi.json']
-            .map(u => `  <url><loc>${base}${u}</loc></url>`)
-            .join('\n');
-          sendText(
-            res,
-            200,
-            'application/xml; charset=utf-8',
-            `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
-            { 'cache-control': 'public, max-age=3600' },
-          );
         } else if (method === 'GET' && path === '/favicon.ico') {
           const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#134e35"/><polygon points="16,5 28,16 16,27 4,16" fill="#eab308"/><circle cx="16" cy="16" r="4.5" fill="#134e35"/></svg>';
           sendText(res, 200, 'image/svg+xml', svg, { 'cache-control': 'public, max-age=86400' });
