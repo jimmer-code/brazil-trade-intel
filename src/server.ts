@@ -44,12 +44,14 @@ const WEBHOOK_MAX_BODY_BYTES = 256 * 1024;
 const JSON_MAX_BODY_BYTES = 64 * 1024;
 const DEMO_RATE_LIMIT_MAX = 15;
 const DEMO_RATE_LIMIT_WINDOW_MS = 60_000;
+const DEMO_DAILY_LIMIT_MAX = 5;
+const DEMO_DAILY_WINDOW_MS = 24 * 60 * 60_000;
 const CHECKOUT_RATE_LIMIT_MAX = 10;
 const CHECKOUT_RATE_LIMIT_WINDOW_MS = 60_000;
 const SHEETS_RATE_LIMIT_MAX = 20;
 const SHEETS_RATE_LIMIT_WINDOW_MS = 60_000;
-const SHEETS_FREE_MONTHLY_LIMIT = 50;
-const SHEETS_QUOTA_MESSAGE = 'Quota reached (50/mo) - unlock 5,000 SKUs for $19 at https://br.acity.me/#pricing';
+const SHEETS_FREE_MONTHLY_LIMIT = 10;
+const SHEETS_QUOTA_MESSAGE = 'Quota reached (10/mo) - unlock 1,000 SKUs for $19 at https://br.acity.me/#pricing';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const INDEXNOW_KEY_RE = /^[a-zA-Z0-9-]{8,128}$/;
 export const DEFAULT_INDEXNOW_KEY = 'b7e4c9a1f3d84206a5c1e9f0d2b48673';
@@ -85,6 +87,7 @@ export interface AppServerConfig {
   now?: () => Date;
   trustProxy?: boolean;
   demoRateLimitMax?: number;
+  demoDailyLimitMax?: number;
   checkoutRateLimitMax?: number;
   sheetsRateLimitMax?: number;
   demoDefaultUsdBrlRate?: number;
@@ -275,7 +278,7 @@ function parseJsonBuffer(buf: Buffer): unknown {
 function createSlidingWindowRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, number[]>();
 
-  return function allow(ip: string, nowMs: number): { allowed: boolean; retryAfterSec: number } {
+  return function allow(ip: string, nowMs: number): { allowed: boolean; retryAfterSec: number; remaining: number } {
     const cutoff = nowMs - windowMs;
     const list = hits.get(ip) ?? [];
     const recent = list.filter(ts => ts > cutoff);
@@ -284,7 +287,7 @@ function createSlidingWindowRateLimiter(maxRequests: number, windowMs: number) {
       hits.set(ip, recent);
       const oldest = recent[0] ?? nowMs;
       const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
-      return { allowed: false, retryAfterSec };
+      return { allowed: false, retryAfterSec, remaining: 0 };
     }
 
     recent.push(nowMs);
@@ -298,7 +301,7 @@ function createSlidingWindowRateLimiter(maxRequests: number, windowMs: number) {
       }
     }
 
-    return { allowed: true, retryAfterSec: 0 };
+    return { allowed: true, retryAfterSec: 0, remaining: Math.max(0, maxRequests - recent.length) };
   };
 }
 
@@ -451,10 +454,12 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const indexNowKey = INDEXNOW_KEY_RE.test(rawIndexNowKey) ? rawIndexNowKey : DEFAULT_INDEXNOW_KEY;
   const trustProxy = config.trustProxy ?? false;
   const demoRateMax = config.demoRateLimitMax ?? DEMO_RATE_LIMIT_MAX;
+  const demoDailyMax = config.demoDailyLimitMax ?? DEMO_DAILY_LIMIT_MAX;
   const checkoutRateMax = config.checkoutRateLimitMax ?? CHECKOUT_RATE_LIMIT_MAX;
   const sheetsRateMax = config.sheetsRateLimitMax ?? SHEETS_RATE_LIMIT_MAX;
   const demoDefaultUsdBrl = config.demoDefaultUsdBrlRate ?? DEFAULT_USD_BRL_FALLBACK;
   const checkDemoLimit = createSlidingWindowRateLimiter(demoRateMax, DEMO_RATE_LIMIT_WINDOW_MS);
+  const checkDemoDailyLimit = createSlidingWindowRateLimiter(demoDailyMax, DEMO_DAILY_WINDOW_MS);
   const checkCheckoutLimit = createSlidingWindowRateLimiter(checkoutRateMax, CHECKOUT_RATE_LIMIT_WINDOW_MS);
   const checkSheetsLimit = createSlidingWindowRateLimiter(sheetsRateMax, SHEETS_RATE_LIMIT_WINDOW_MS);
   const startedAtMs = Date.now();
@@ -587,17 +592,31 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       return;
     }
 
+    const dailyLimit = checkDemoDailyLimit(ip, now().getTime());
+    if (!dailyLimit.allowed) {
+      sendJson(res, 429, {
+        error: 'demo_daily_limit_reached',
+        dailyLimit: demoDailyMax,
+        remaining: 0,
+        upgradeUrl: '/#pricing',
+        message: `Daily free limit reached (${demoDailyMax}/day). Unlock 1,000 SKUs for $19 at https://br.acity.me/#pricing`,
+      }, { 'Retry-After': String(dailyLimit.retryAfterSec), 'X-Demo-Remaining': '0' });
+      return;
+    }
+
     const evaluation = await evaluateBrazilTrade(sanitized, { http: config.http, now });
     sendJson(res, 200, {
       ...evaluation,
       demo: true,
+      demoDailyRemaining: dailyLimit.remaining,
+      demoDailyLimit: demoDailyMax,
       forcedFlags: {
         includeComexTrend: false,
         includeAnvisaCheck: false,
       },
       comexTrend: null,
       anvisaBarrier: null,
-    });
+    }, { 'X-Demo-Remaining': String(dailyLimit.remaining) });
   }
 
   async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<{ keyPrefix?: string | null; note?: string }> {
@@ -1371,8 +1390,8 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
       sendJson(res, 401, {
         ok: false,
         error: 'auth_required',
-        cellMessage: 'Set email (50 free/mo) or API key in menu',
-        message: 'Provide a valid email (50 free calls/month) or apiKey.',
+        cellMessage: 'Set email (10 free/mo) or API key in menu',
+        message: 'Provide a valid email (10 free calls/month) or apiKey.',
       });
       return { note: 'sheets_missing_auth' };
     }

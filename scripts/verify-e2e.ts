@@ -228,7 +228,7 @@ async function main(): Promise<void> {
     };
     assert.equal(mintedJson.ok, true);
     assert.equal(mintedJson.idempotent, false);
-    assert.equal(mintedJson.creditsRemaining, 5000);
+    assert.equal(mintedJson.creditsRemaining, 1000);
     const starterKey = deliveredApiKey;
     records.push({
       step: 4,
@@ -252,7 +252,7 @@ async function main(): Promise<void> {
     assert.equal(replayRes.status, 200);
     const replayJson = (await replayRes.json()) as { idempotent: boolean; creditsRemaining: number };
     assert.equal(replayJson.idempotent, true);
-    assert.equal(replayJson.creditsRemaining, 5000);
+    assert.equal(replayJson.creditsRemaining, 1000);
     records.push({
       step: 5,
       name: 'webhook_replay_idempotent',
@@ -273,7 +273,7 @@ async function main(): Promise<void> {
     });
     assert.equal(restRes.status, 200);
     const restCredits = Number(restRes.headers.get('x-credits-remaining'));
-    assert.equal(restCredits, 4999);
+    assert.equal(restCredits, 999);
     records.push({
       step: 6,
       name: 'rest_landed_cost_debits_credits',
@@ -310,7 +310,7 @@ async function main(): Promise<void> {
     assert.equal(mcpList.status, 200);
     assert.equal(mcpCall.status, 200);
     const mcpCredits = Number(mcpCall.headers.get('x-credits-remaining'));
-    assert.equal(mcpCredits, 4998);
+    assert.equal(mcpCredits, 998);
     const mcpListJson = (await mcpList.json()) as { result: { tools: Array<{ name: string }> } };
     records.push({
       step: 7,
@@ -401,7 +401,7 @@ async function main(): Promise<void> {
     assert.equal(rSubPaid.status, 200);
     const rSubPaidJson = (await rSubPaid.json()) as { creditsRemaining: number; action: string };
     assert.equal(rSubPaidJson.action, 'minted');
-    assert.equal(rSubPaidJson.creditsRemaining, 25000);
+    assert.equal(rSubPaidJson.creditsRemaining, 10000);
     assert.equal(app.store.getStats().activeKeys, 1);
     records.push({
       step: 9,
@@ -445,7 +445,7 @@ async function main(): Promise<void> {
     };
     assert.equal(retryOkJson.action, 'redelivery_rotated');
     assert.notEqual(retryOkJson.keyPrefix, failedPrefix);
-    assert.equal(retryOkJson.creditsRemaining, 5000);
+    assert.equal(retryOkJson.creditsRemaining, 1000);
     records.push({
       step: 10,
       name: 'delivery_500_502_retry_rotates_key_200',

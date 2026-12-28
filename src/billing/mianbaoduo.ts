@@ -21,17 +21,17 @@ export const MIANBAODUO_PRODUCTS: Readonly<Record<MianbaoduoSkuCode, MianbaoduoP
     sku: 'cn_starter_5k',
     planCode: 'starter_credits',
     eventType: 'checkout.completed',
-    credits: 5000,
+    credits: 1000,
     priceCnyFen: 13900,
-    labelZh: '5,000 次永久包 (¥139)',
+    labelZh: '1,000 次永久包 (¥139)',
   },
   cn_pro_25k: {
     sku: 'cn_pro_25k',
     planCode: 'pro_monthly',
     eventType: 'subscription.paid',
-    credits: 25000,
+    credits: 10000,
     priceCnyFen: 34900,
-    labelZh: '25,000 次月卡 (¥349)',
+    labelZh: '10,000 次月卡 (¥349)',
   },
 };
 

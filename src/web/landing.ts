@@ -223,7 +223,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     surfacesEyebrow: 'Wherever you price',
     surfacesTitle: 'Use it in a spreadsheet, a backend, or an AI agent.',
     surfaces: [
-      { tag: 'Free', title: 'Google Sheets & Feishu', desc: 'Paste one Apps Script and type =BR_LANDED_COST() in any cell. 50 free SKUs a month, no card.', cta: 'Get the free formula', href: '/sheets' },
+      { tag: 'Free', title: 'Google Sheets & Feishu', desc: 'Paste one Apps Script and type =BR_LANDED_COST() in any cell. 10 free SKUs a month, no card.', cta: 'Get the free formula', href: '/sheets' },
       { tag: 'REST · MCP', title: 'API & MCP server', desc: 'POST /v1/landed-cost from your ERP, or call calculate_brazil_landed_cost from any MCP client.', cta: 'See the two-line setup', href: '#quickstart' },
       { tag: 'PPE', title: 'Apify Store & MCP Registry', desc: 'Pay per event on Apify ($0.004 per core call), or install io.github.jimmer-code/brazil-trade-intel from the Official MCP Registry.', cta: 'Open on Apify', href: APIFY_URL, external: true },
     ],
@@ -439,7 +439,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     surfacesEyebrow: '接入方式',
     surfacesTitle: '表格、ERP、AI Agent，哪里定价就在哪里用。',
     surfaces: [
-      { tag: '免费', title: 'Google Sheets & 飞书', desc: '粘贴一段 Apps Script，在任意单元格输入 =BR_LANDED_COST()。每月 50 次免费，无需绑卡。', cta: '领取免费模板', href: '/sheets' },
+      { tag: '免费', title: 'Google Sheets & 飞书', desc: '粘贴一段 Apps Script，在任意单元格输入 =BR_LANDED_COST()。每月 10 次免费，无需绑卡。', cta: '领取免费模板', href: '/sheets' },
       { tag: 'REST · MCP', title: 'API & MCP Server', desc: 'ERP 直接 POST /v1/landed-cost，或在任意 MCP 客户端调用 calculate_brazil_landed_cost。', cta: '查看两行接入代码', href: '#quickstart' },
       { tag: '按次计费', title: 'Apify Store & MCP Registry', desc: '在 Apify 按事件计费（核心调用 $0.004/次），或从官方 MCP Registry 安装 io.github.jimmer-code/brazil-trade-intel。', cta: '在 Apify 打开', href: APIFY_URL, external: true },
     ],
@@ -906,7 +906,7 @@ export function renderLocalizedLandingHtml(
               <button type="submit" class="btn btn-accent">微信 / 支付宝购买 ¥349</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
-    : `<a href="/sheets" class="btn btn-ghost">先领免费 50 次/月 Google Sheets & 飞书模板</a>`;
+    : `<a href="/sheets" class="btn btn-ghost">先领免费 10 次/月 Google Sheets & 飞书模板</a>`;
 
   const rmbClaimBox = cnMianbaoduoEnabled
     ? `<div class="card" style="margin-top:20px;padding:20px;">
@@ -931,9 +931,9 @@ export function renderLocalizedLandingHtml(
         </div>
         <div class="rmb-grid">
           <article class="card pricing-card">
-            <div class="pricing-head"><h3>永久包（5,000 次）</h3><span class="pill-code">cn_starter_5k</span></div>
+            <div class="pricing-head"><h3>永久包（1,000 次）</h3><span class="pill-code">cn_starter_5k</span></div>
             <div class="price-row"><span class="price">¥139</span><span class="cadence">一次买断</span></div>
-            <p class="credits-label">5,000 次 API / MCP / 表格调用（永不过期）</p>
+            <p class="credits-label">1,000 次 API / MCP / 表格调用（永不过期）</p>
             <ul class="feature-list">
               <li>支持支付宝 / 微信（面包多Pay）</li>
               <li>实时 BCB PTAX 汇率与 27 州 ICMS</li>
@@ -942,9 +942,9 @@ export function renderLocalizedLandingHtml(
             ${rmbStarterCta}
           </article>
           <article class="card pricing-card card-featured">
-            <div class="pricing-head"><h3>专业月卡（25,000 次）</h3><span class="pill-accent">cn_pro_25k</span></div>
+            <div class="pricing-head"><h3>专业月卡（10,000 次）</h3><span class="pill-accent">cn_pro_25k</span></div>
             <div class="price-row"><span class="price">¥349</span><span class="cadence">/月</span></div>
-            <p class="credits-label">25,000 次 API / MCP / 表格调用</p>
+            <p class="credits-label">10,000 次 API / MCP / 表格调用</p>
             <ul class="feature-list">
               <li>适合选品团队、ERP 插件与 n8n 自动改价</li>
               <li>CEP 自动识别州 + Comex Stat 贸易趋势</li>
@@ -1393,7 +1393,9 @@ export function renderLocalizedLandingHtml(
           });
           var data = await res.json();
           if (!res.ok) {
-            errEl.textContent = res.status === 429 ? T.rateLimited : (data.message || data.error || fill(T.requestFailed, { status: res.status }));
+            errEl.textContent = (res.status === 429 && data.error === 'demo_daily_limit_reached')
+              ? (data.message || T.rateLimited)
+              : (res.status === 429 ? T.rateLimited : (data.message || data.error || fill(T.requestFailed, { status: res.status })));
             return;
           }
 
@@ -1584,9 +1586,9 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 > Zero-PII REST API and Streamable JSON-RPC 2.0 MCP server for 2026 Brazil cross-border landed cost, cascading import taxes, 27-UF ICMS/DIFAL, BCB PTAX FX, CEP routing, MDIC Comex Stat NCM trends, and ANVISA cosmetics barrier checks.
 
 ## Pricing (USD via Creem.io, RMB via MianbaoduoPay)
-- **Starter Credits** (\`starter_credits\`): $19 one-time — 5,000 credits (never expires) | RMB: \`cn_starter_5k\` ¥139
-- **Pro Monthly** (\`pro_monthly\`): $49/month — 25,000 credits/month | RMB: \`cn_pro_25k\` ¥349
-- **Scale Monthly** (\`scale_monthly\`): $149/month — 100,000 credits/month
+- **Starter Credits** (\`starter_credits\`): $19 one-time — 1,000 credits (never expires) | RMB: \`cn_starter_5k\` ¥139
+- **Pro Monthly** (\`pro_monthly\`): $49/month — 10,000 credits/month | RMB: \`cn_pro_25k\` ¥349
+- **Scale Monthly** (\`scale_monthly\`): $149/month — 50,000 credits/month
 - **Apify Store Pay-Per-Event (PPE) & Standby MCP**: https://apify.com/jimmer_intel/brazil-trade-intel ($0.004 core / $0.001 CEP / $0.002 Comex Stat / $0.002 ANVISA)
 - **Glama Router Storefront (Pay-Per-Call MCP)**: https://glama.ai/router/sellers/brazil-trade-intel
 - **Official MCP Registry**: \`io.github.jimmer-code/brazil-trade-intel\` (https://registry.modelcontextprotocol.io)
@@ -1608,7 +1610,7 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 - \`GET ${origin}/\` — Developer landing page (EN), pricing, and interactive calculator (supports \`?fob=&freight=&uf=&ch=&price=&ref=&brand=\`)
 - \`GET ${origin}/pt\` — Brazilian Portuguese landing page
 - \`GET ${origin}/cn\` — Simplified Chinese landing page (with RMB pricing)
-- \`GET ${origin}/sheets\` — Free Google Sheets & Feishu/Lark formula setup guide (50 free calls/mo)
+- \`GET ${origin}/sheets\` — Free Google Sheets & Feishu/Lark formula setup guide (10 free calls/mo)
 - \`GET ${origin}/llms.txt\` (alias \`/ai.txt\`) — Machine-readable summary for AI agents & search
 - \`GET ${origin}/.well-known/agent-card.json\` (alias \`/.well-known/agent.json\`) — A2A Agent Card discovery document
 - \`GET ${origin}/.well-known/mcp.json\` (alias \`/.well-known/mcp\`) — MCP Streamable HTTP discovery manifest
@@ -1616,8 +1618,8 @@ export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
 - \`GET ${origin}/openapi.json\` — OpenAPI 3.1.0 specification
 - \`GET ${origin}/v1/healthz\` — Public liveness/DB status (\`{ status, version, dbOk, uptimeSec }\`)
 - \`GET ${origin}/v1/admin/stats\` — Aggregate non-PII billing stats (Bearer \`ADMIN_TOKEN\` required)
-- \`POST ${origin}/v1/demo/landed-cost\` — Rate-limited deterministic demo (15 req/min/IP, scrapers disabled)
-- \`POST ${origin}/v1/sheets/calc\` — Google Sheets & Feishu calculation endpoint (50 free/mo per SHA-256 email hash, or paid \`apiKey\`)
+- \`POST ${origin}/v1/demo/landed-cost\` — Metered deterministic demo (5 free/day/IP, scrapers disabled)
+- \`POST ${origin}/v1/sheets/calc\` — Google Sheets & Feishu calculation endpoint (10 free/mo per SHA-256 email hash, or paid \`apiKey\`)
 - \`POST ${origin}/v1/landed-cost\` — Authenticated landed-cost & trade intel API (\`x-api-key\` or \`Authorization: Bearer\`; debits \`billableEvents\` credits; returns \`X-Credits-Remaining\`)
 - \`POST ${origin}/mcp\` — Streamable JSON-RPC 2.0 MCP server (\`initialize\`, \`tools/list\`, \`tools/call\` for \`calculate_brazil_landed_cost\` and \`get_brazil_trade_intel\`)
 - \`POST ${origin}/v1/checkout\` — Creates a Creem.io checkout session in USD (passes optional \`ref\` as \`metadata.affiliate_ref\`)
@@ -1770,7 +1772,7 @@ export function renderOpenApiSpec(baseUrl = 'https://br.acity.me'): Record<strin
       },
       '/v1/sheets/calc': {
         post: {
-          summary: 'Google Sheets & Feishu calculation endpoint (50 free/mo per SHA-256 email hash, or paid API key)',
+          summary: 'Google Sheets & Feishu calculation endpoint (10 free/mo per SHA-256 email hash, or paid API key)',
           requestBody: {
             required: true,
             content: {

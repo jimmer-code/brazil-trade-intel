@@ -32,13 +32,13 @@ describe('plans catalog', () => {
     assert.equal(PLAN_LIST.length, 3);
     assert.equal(PLANS.starter_credits.priceUsd, 19);
     assert.equal(PLANS.starter_credits.billing, 'one_time');
-    assert.equal(PLANS.starter_credits.credits, 5000);
+    assert.equal(PLANS.starter_credits.credits, 1000);
     assert.equal(PLANS.pro_monthly.priceUsd, 49);
     assert.equal(PLANS.pro_monthly.billing, 'monthly');
-    assert.equal(PLANS.pro_monthly.credits, 25000);
+    assert.equal(PLANS.pro_monthly.credits, 10000);
     assert.equal(PLANS.scale_monthly.priceUsd, 149);
     assert.equal(PLANS.scale_monthly.billing, 'monthly');
-    assert.equal(PLANS.scale_monthly.credits, 100000);
+    assert.equal(PLANS.scale_monthly.credits, 50000);
 
     const env = {
       CREEM_PRODUCT_STARTER: 'prod_starter_1',
@@ -72,7 +72,7 @@ describe('SQLite WAL billing store', () => {
         assert.equal(res.ok, true);
         assert.equal(res.idempotent, false);
         assert.equal(res.action, 'minted');
-        assert.equal(res.creditsRemaining, 5000);
+        assert.equal(res.creditsRemaining, 1000);
         assert.match(res.apiKey ?? '', /^bti_live_[0-9a-f]{32}$/);
         const rawKey = res.apiKey!;
 
@@ -88,7 +88,7 @@ describe('SQLite WAL billing store', () => {
         assert.equal(replayPending.idempotent, false);
         assert.equal(replayPending.action, 'delivery_in_progress');
         assert.equal(replayPending.apiKey, undefined);
-        assert.equal(replayPending.creditsRemaining, 5000);
+        assert.equal(replayPending.creditsRemaining, 1000);
 
         // Verify SQLite uses WAL and stores ZERO plaintext API keys in any table.
         const rawDb = new DatabaseSync(dbPath, { readOnly: true });
@@ -100,7 +100,7 @@ describe('SQLite WAL billing store', () => {
           assert.equal(keyRow['key_hash'], hashApiKey(rawKey));
           assert.equal(keyRow['key_prefix'], rawKey.slice(0, 17));
           assert.equal(keyRow['customer_email'], 'buyer@example.com');
-          assert.equal(keyRow['credits_remaining'], 5000);
+          assert.equal(keyRow['credits_remaining'], 1000);
 
           const outboxRow = rawDb.prepare('SELECT event_id, key_prefix, status FROM delivery_outbox').get() as Record<string, unknown>;
           assert.equal(outboxRow['event_id'], 'evt_checkout_1');
@@ -122,14 +122,14 @@ describe('SQLite WAL billing store', () => {
         assert.equal(replay.idempotent, true);
         assert.equal(replay.action, 'duplicate');
         assert.equal(replay.apiKey, undefined);
-        assert.equal(replay.creditsRemaining, 5000);
+        assert.equal(replay.creditsRemaining, 1000);
 
         // Stats expose ZERO PII / emails / keys.
         const stats = store.getStats();
         assert.equal(stats.activeKeys, 1);
         assert.equal(stats.revokedKeys, 0);
         assert.equal(stats.totalWebhookEvents, 1);
-        assert.equal(stats.totalCreditsGranted, 5000);
+        assert.equal(stats.totalCreditsGranted, 1000);
         assert.equal(stats.totalCreditsConsumed, 0);
         assert.ok(stats.dbSizeBytes > 0);
         const statsText = JSON.stringify(stats).toLowerCase();
@@ -191,7 +191,7 @@ describe('SQLite WAL billing store', () => {
                 orderAmountCents: 4900,
               });
               assert.equal(r.action, 'minted');
-              assert.equal(r.creditsRemaining, 25000);
+              assert.equal(r.creditsRemaining, 10000);
               assert.ok(r.apiKey);
               mintedCount++;
               mintedKey = r.apiKey;
@@ -203,7 +203,7 @@ describe('SQLite WAL billing store', () => {
           assert.ok(mintedKey);
           const inspected = store.inspectApiKey(mintedKey);
           assert.equal(inspected.ok, true);
-          if (inspected.ok) assert.equal(inspected.creditsRemaining, 25000);
+          if (inspected.ok) assert.equal(inspected.creditsRemaining, 10000);
 
           const renewal = store.processBillingEvent({
             eventId: 'evt_sub_paid_2',
@@ -214,12 +214,12 @@ describe('SQLite WAL billing store', () => {
           });
           assert.equal(renewal.action, 'topped_up');
           assert.equal(renewal.keyPrefix, mintedPrefix);
-          assert.equal(renewal.creditsRemaining, 50000);
+          assert.equal(renewal.creditsRemaining, 20000);
           assert.equal(renewal.apiKey, undefined);
 
           const stats = store.getStats();
           assert.equal(stats.activeKeys, 1);
-          assert.equal(stats.totalCreditsGranted, 50000);
+          assert.equal(stats.totalCreditsGranted, 20000);
         } finally {
           store.close();
         }
@@ -269,10 +269,10 @@ describe('SQLite WAL billing store', () => {
           refundAmountCents: 950, // 50%
         });
         assert.equal(partialRefund.action, 'partially_refunded');
-        assert.equal(partialRefund.creditsRemaining, 2500);
+        assert.equal(partialRefund.creditsRemaining, 500);
         const afterPartial = store.inspectApiKey(partialKey);
         assert.equal(afterPartial.ok, true);
-        if (afterPartial.ok) assert.equal(afterPartial.creditsRemaining, 2500);
+        if (afterPartial.ok) assert.equal(afterPartial.creditsRemaining, 500);
 
         // 3. dispute.created revokes key immediately
         const dispute = store.processBillingEvent({
@@ -331,7 +331,7 @@ describe('SQLite WAL billing store', () => {
 
         const ok1 = store.consumeCredits(key, 3, 'req_1');
         assert.equal(ok1.ok, true);
-        if (ok1.ok) assert.equal(ok1.creditsRemaining, 4997);
+        if (ok1.ok) assert.equal(ok1.creditsRemaining, 997);
 
         const tooMany = store.consumeCredits(key, 99999, 'req_2');
         assert.equal(tooMany.ok, false);
@@ -395,7 +395,7 @@ describe('SQLite WAL billing store', () => {
           orderAmountCents: 1900,
         });
         assert.equal(first.action, 'minted');
-        assert.equal(first.creditsRemaining, 5000);
+        assert.equal(first.creditsRemaining, 1000);
         store.updateDeliveryStatus('evt_co_orig', { status: 'delivered', provider: 'resend' });
 
         const resendCo = store.processBillingEvent({
@@ -410,9 +410,9 @@ describe('SQLite WAL billing store', () => {
         assert.equal(resendCo.idempotent, true);
         assert.equal(resendCo.action, 'duplicate');
         assert.equal(resendCo.apiKey, undefined);
-        assert.equal(resendCo.creditsRemaining, 5000);
+        assert.equal(resendCo.creditsRemaining, 1000);
         assert.equal(store.getStats().activeKeys, 1);
-        assert.equal(store.getStats().totalCreditsGranted, 5000);
+        assert.equal(store.getStats().totalCreditsGranted, 1000);
 
         // 2. subscription.paid manual resend: same transaction_id, new event_id -> still 25,000 credits
         const subFirst = store.processBillingEvent({
@@ -425,7 +425,7 @@ describe('SQLite WAL billing store', () => {
           orderAmountCents: 4900,
         });
         assert.equal(subFirst.action, 'minted');
-        assert.equal(subFirst.creditsRemaining, 25000);
+        assert.equal(subFirst.creditsRemaining, 10000);
         store.updateDeliveryStatus('evt_sub_orig', { status: 'delivered', provider: 'resend' });
 
         const resendSub = store.processBillingEvent({
@@ -440,9 +440,9 @@ describe('SQLite WAL billing store', () => {
         assert.equal(resendSub.idempotent, true);
         assert.equal(resendSub.action, 'duplicate');
         assert.equal(resendSub.apiKey, undefined);
-        assert.equal(resendSub.creditsRemaining, 25000);
+        assert.equal(resendSub.creditsRemaining, 10000);
         assert.equal(store.getStats().activeKeys, 2);
-        assert.equal(store.getStats().totalCreditsGranted, 30000);
+        assert.equal(store.getStats().totalCreditsGranted, 11000);
 
         // A genuinely new renewal transaction_id still tops up cleanly.
         const renewal = store.processBillingEvent({
@@ -454,7 +454,7 @@ describe('SQLite WAL billing store', () => {
           orderAmountCents: 4900,
         });
         assert.equal(renewal.action, 'topped_up');
-        assert.equal(renewal.creditsRemaining, 50000);
+        assert.equal(renewal.creditsRemaining, 20000);
 
         // Resending renewal with a new event_id but same tran_sub_m2 is also deduplicated.
         const renewalResend = store.processBillingEvent({
@@ -467,7 +467,7 @@ describe('SQLite WAL billing store', () => {
         });
         assert.equal(renewalResend.idempotent, true);
         assert.equal(renewalResend.action, 'duplicate');
-        assert.equal(renewalResend.creditsRemaining, 50000);
+        assert.equal(renewalResend.creditsRemaining, 20000);
       } finally {
         store.close();
       }
@@ -503,8 +503,8 @@ describe('SQLite WAL billing store', () => {
         const brlKey = oneTime.apiKey!;
         const brlRefund = store.processBillingEvent(parsedRefund);
         assert.equal(brlRefund.action, 'partially_refunded');
-        const expectedDeduct = Math.ceil(5000 * (2000 / 10800));
-        assert.equal(brlRefund.creditsRemaining, 5000 - expectedDeduct);
+        const expectedDeduct = Math.ceil(1000 * (2000 / 10800));
+        assert.equal(brlRefund.creditsRemaining, 1000 - expectedDeduct);
         assert.equal(store.inspectApiKey(brlKey).ok, true);
 
         // (b) Month 3 Pro 50% refund -> deducts 12,500 (NOT 37,500)
@@ -542,7 +542,7 @@ describe('SQLite WAL billing store', () => {
           refundAmountCents: 2450, // 50%
         });
         assert.equal(halfRefund.action, 'partially_refunded');
-        assert.equal(halfRefund.creditsRemaining, 75000 - 12500);
+        assert.equal(halfRefund.creditsRemaining, 30000 - 5000);
         assert.equal(store.inspectApiKey(proKey).ok, true);
 
         // (c) 10% and 100% single-month refund on active subscription followed by next subscription.paid
@@ -565,7 +565,7 @@ describe('SQLite WAL billing store', () => {
           refundAmountCents: 490,
         });
         assert.equal(ref10.action, 'partially_refunded');
-        assert.equal(ref10.creditsRemaining, 25000 - 2500);
+        assert.equal(ref10.creditsRemaining, 10000 - 1000);
         assert.equal(store.inspectApiKey(surviveKey).ok, true);
 
         const ref100 = store.processBillingEvent({
@@ -589,10 +589,10 @@ describe('SQLite WAL billing store', () => {
           orderAmountCents: 4900,
         });
         assert.equal(nextMonth.action, 'topped_up');
-        assert.equal(nextMonth.creditsRemaining, 25000);
+        assert.equal(nextMonth.creditsRemaining, 10000);
         const inspectedAfter = store.inspectApiKey(surviveKey);
         assert.equal(inspectedAfter.ok, true);
-        if (inspectedAfter.ok) assert.equal(inspectedAfter.creditsRemaining, 25000);
+        if (inspectedAfter.ok) assert.equal(inspectedAfter.creditsRemaining, 10000);
 
         // Verify NO sub:<id> tombstone was written for refund.created, even on out-of-order refund.
         store.processBillingEvent({
@@ -766,7 +766,7 @@ describe('delivery dispatcher', () => {
         apiKey: 'bti_live_0123456789abcdef0123456789abcdef',
         keyPrefix: 'bti_live_01234567',
         planCode: 'starter_credits',
-        creditsGranted: 5000,
+        creditsGranted: 1000,
       },
       {},
     );
@@ -791,7 +791,7 @@ describe('delivery dispatcher', () => {
         apiKey: secretKey,
         keyPrefix: secretKey.slice(0, 17),
         planCode: 'starter_credits',
-        creditsGranted: 5000,
+        creditsGranted: 1000,
       },
       { deliveryWebhookUrl: 'https://hooks.example.com/deliver' },
       mockFetch,

@@ -194,9 +194,9 @@ export function renderSheetsHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#f5f1e8" />
   <title>Free Google Sheets &amp; Feishu Add-in — Brazil Trade Intel</title>
-  <meta name="description" content="Drop =BR_LANDED_COST() and =BR_CLIFF_ALERT() directly into Google Sheets or Feishu/Lark. 50 free calculations per month, zero login, Lei 15.502/2026 &amp; 27 UFs." />
+  <meta name="description" content="Drop =BR_LANDED_COST() and =BR_CLIFF_ALERT() directly into Google Sheets or Feishu/Lark. 10 free calculations per month, zero login, Lei 15.502/2026 &amp; 27 UFs." />
   <meta property="og:title" content="Free Google Sheets Formula for Brazil 2026 Taxes — Brazil Trade Intel" />
-  <meta property="og:description" content="=BR_LANDED_COST(25, &quot;PA&quot;, &quot;shopee_br&quot;, 85) &amp; =BR_CLIFF_ALERT() — 50 free SKUs/mo. Instant setup in 60 seconds." />
+  <meta property="og:description" content="=BR_LANDED_COST(25, &quot;PA&quot;, &quot;shopee_br&quot;, 85) &amp; =BR_CLIFF_ALERT() — 10 free SKUs/mo. Instant setup in 60 seconds." />
   <meta name="twitter:card" content="summary" />
   <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(BRAND_MARK_SVG.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" '))}" />
   <style>${BASE_CSS}${SHEETS_CSS}</style>
@@ -230,7 +230,7 @@ export function renderSheetsHtml(): string {
           </p>
           <div class="hero-actions">
             <button type="button" id="copy-script-btn" class="btn btn-primary">Copy Apps Script</button>
-            <a href="/#pricing" class="btn btn-ghost">Unlock 5,000 SKUs ($19)</a>
+            <a href="/#pricing" class="btn btn-ghost">Unlock 1,000 SKUs ($19)</a>
           </div>
           <div id="copy-status" class="status" aria-live="polite"></div>
         </div>
@@ -266,7 +266,7 @@ export function renderSheetsHtml(): string {
           <div class="card step">
             <div class="step-num">2</div>
             <h3>Set email or API key</h3>
-            <p>Reload the Sheet and open <strong>Brazil Trade Intel &rarr; Set Email (50 free/mo)</strong>. Only a SHA-256 hash is stored on our server.</p>
+            <p>Reload the Sheet and open <strong>Brazil Trade Intel &rarr; Set Email (10 free/mo)</strong>. Only a SHA-256 hash is stored on our server.</p>
           </div>
           <div class="card step">
             <div class="step-num">3</div>

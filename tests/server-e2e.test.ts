@@ -222,7 +222,7 @@ describe('commercial HTTP + MCP server', () => {
       assert.equal(retry.status, 200);
       const retryJson = (await retry.json()) as { action: string; creditsRemaining: number };
       assert.equal(retryJson.action, 'redelivery_rotated');
-      assert.equal(retryJson.creditsRemaining, 5000);
+      assert.equal(retryJson.creditsRemaining, 1000);
       assert.notEqual(delivered[0], delivered[1]);
       assert.equal(flaky.store.inspectApiKey(delivered[0]).ok, false);
       assert.equal(flaky.store.inspectApiKey(delivered[1]).ok, true);
@@ -300,12 +300,12 @@ describe('commercial HTTP + MCP server', () => {
       assert.equal(staleRetry.status, 200);
       const staleJson = (await staleRetry.json()) as { action: string; creditsRemaining: number };
       assert.equal(staleJson.action, 'redelivery_rotated');
-      assert.equal(staleJson.creditsRemaining, 5000);
+      assert.equal(staleJson.creditsRemaining, 1000);
       assert.equal(staleDelivered.length, 1);
       assert.notEqual(staleDelivered[0], originalKey);
       assert.equal(pendingCtx.store.inspectApiKey(originalKey).ok, false);
       assert.equal(pendingCtx.store.inspectApiKey(staleDelivered[0]).ok, true);
-      assert.equal(pendingCtx.store.getStats().totalCreditsGranted, 5000);
+      assert.equal(pendingCtx.store.getStats().totalCreditsGranted, 1000);
       assert.equal(pendingCtx.store.getStats().pendingDeliveries, 0);
     } finally {
       await pendingCtx.cleanup();
@@ -370,7 +370,7 @@ describe('commercial HTTP + MCP server', () => {
         orderId: 'ord_precheck_1',
       });
       const key = minted.apiKey!;
-      ctx.store.consumeCredits(key, 4998, 'drain');
+      ctx.store.consumeCredits(key, 998, 'drain');
 
       // Request with cep + ncmChapter + productKeyword needs up to 4 credits -> 402 BEFORE upstream calls
       const hitsBefore = upstreamHits;
@@ -534,7 +534,7 @@ describe('commercial HTTP + MCP server', () => {
       const whJson = JSON.parse(whText) as { ok: boolean; idempotent: boolean; creditsRemaining: number };
       assert.equal(whJson.ok, true);
       assert.equal(whJson.idempotent, false);
-      assert.equal(whJson.creditsRemaining, 5000);
+      assert.equal(whJson.creditsRemaining, 1000);
 
       // 5. Replay same event_id -> idempotent: true, credits unchanged
       const replayRes = await fetch(`${ctx.baseUrl}/webhooks/creem`, {
@@ -545,7 +545,7 @@ describe('commercial HTTP + MCP server', () => {
       assert.equal(replayRes.status, 200);
       const replayJson = (await replayRes.json()) as { idempotent: boolean; creditsRemaining: number };
       assert.equal(replayJson.idempotent, true);
-      assert.equal(replayJson.creditsRemaining, 5000);
+      assert.equal(replayJson.creditsRemaining, 1000);
 
       // 6. Invalid payload returns 400 WITHOUT burning credits
       const invalidReq = await fetch(`${ctx.baseUrl}/v1/landed-cost`, {
@@ -562,7 +562,7 @@ describe('commercial HTTP + MCP server', () => {
         body: JSON.stringify({ fobUsd: 40, destinationUf: 'PA', usdBrlRate: 5.5 }),
       });
       assert.equal(restOk.status, 200);
-      assert.equal(restOk.headers.get('x-credits-remaining'), '4999');
+      assert.equal(restOk.headers.get('x-credits-remaining'), '999');
 
       // 8. MCP initialize & tools/list succeed without auth; tools/call debits 1 credit
       const mcpInit = await fetch(`${ctx.baseUrl}/mcp`, {
@@ -604,7 +604,7 @@ describe('commercial HTTP + MCP server', () => {
         }),
       });
       assert.equal(mcpCall.status, 200);
-      assert.equal(mcpCall.headers.get('x-credits-remaining'), '4998');
+      assert.equal(mcpCall.headers.get('x-credits-remaining'), '998');
 
       // 9. Signed refund.created revokes key -> subsequent REST call returns 403
       const refundRaw = JSON.stringify({
@@ -625,6 +625,35 @@ describe('commercial HTTP + MCP server', () => {
         body: JSON.stringify({ fobUsd: 40, usdBrlRate: 5.5 }),
       });
       assert.equal(revokedRes.status, 403);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+});
+
+describe('public demo daily paywall', () => {
+  it('allows 5 free demo calculations per day per IP and returns demo_daily_limit_reached on #6', async () => {
+    const ctx = await startTestServer({ demoRateLimitMax: 20 });
+    try {
+      for (let i = 1; i <= 5; i++) {
+        const res = await fetch(`${ctx.baseUrl}/v1/demo/landed-cost`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ fobUsd: 30, freightUsd: 5, destinationUf: 'SP', channel: 'shopee_br', retailPriceBrl: 199 }),
+        });
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('x-demo-remaining'), String(5 - i));
+      }
+      const blocked = await fetch(`${ctx.baseUrl}/v1/demo/landed-cost`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ fobUsd: 30, freightUsd: 5, destinationUf: 'SP', channel: 'shopee_br', retailPriceBrl: 199 }),
+      });
+      assert.equal(blocked.status, 429);
+      const body = (await blocked.json()) as Record<string, unknown>;
+      assert.equal(body['error'], 'demo_daily_limit_reached');
+      assert.equal(body['remaining'], 0);
+      assert.equal(blocked.headers.get('x-demo-remaining'), '0');
     } finally {
       await ctx.cleanup();
     }

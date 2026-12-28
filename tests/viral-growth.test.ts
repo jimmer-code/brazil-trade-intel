@@ -198,7 +198,7 @@ describe('viral growth & localized landing pages', () => {
 });
 
 describe('Google Sheets Trojan Horse endpoint', () => {
-  it('enforces 50 free calls/month via SHA-256 email hash, returns CTA on #51, and allows API key bypass', async () => {
+  it('enforces 10 free calls/month via SHA-256 email hash, returns CTA on #11, and allows API key bypass', async () => {
     const ctx = await startTestServer({ now: () => new Date('2026-06-15T12:00:00Z') });
     try {
       // Missing auth -> 401
@@ -218,7 +218,7 @@ describe('Google Sheets Trojan Horse endpoint', () => {
       assert.equal(badInput.status, 400);
 
       // Burn all 50 free monthly calls.
-      for (let i = 1; i <= 50; i++) {
+      for (let i = 1; i <= 10; i++) {
         const res = await fetch(`${ctx.baseUrl}/v1/sheets/calc`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -261,7 +261,7 @@ describe('Google Sheets Trojan Horse endpoint', () => {
       assert.equal(overBody['quotaReached'], true);
       assert.equal(
         overBody['cellMessage'],
-        'Quota reached (50/mo) - unlock 5,000 SKUs for $19 at https://br.acity.me/#pricing',
+        'Quota reached (10/mo) - unlock 1,000 SKUs for $19 at https://br.acity.me/#pricing',
       );
 
       // Verify zero plaintext email in SQLite sheets_free_quota table!
@@ -272,7 +272,7 @@ describe('Google Sheets Trojan Horse endpoint', () => {
         const expectedHash = createHash('sha256').update('quota@example.com', 'utf8').digest('hex');
         assert.equal(rows[0]!['email_hash'], expectedHash);
         assert.equal(rows[0]!['month_key'], '2026-06');
-        assert.equal(rows[0]!['calls_used'], 50);
+        assert.equal(rows[0]!['calls_used'], 10);
         assert.ok(!JSON.stringify(rows).includes('quota@example.com'));
       } finally {
         rawDb.close();
@@ -301,11 +301,11 @@ describe('Google Sheets Trojan Horse endpoint', () => {
       });
       assert.equal(paidRes.status, 200);
       assert.equal(paidRes.headers.get('x-credits-charged'), '1');
-      assert.equal(paidRes.headers.get('x-credits-remaining'), '4999');
+      assert.equal(paidRes.headers.get('x-credits-remaining'), '999');
       const paidBody = (await paidRes.json()) as Record<string, unknown>;
       assert.equal(paidBody['ok'], true);
       assert.equal(paidBody['mode'], 'api_key');
-      assert.equal(paidBody['creditsRemaining'], 4999);
+      assert.equal(paidBody['creditsRemaining'], 999);
     } finally {
       await ctx.cleanup();
     }
@@ -380,7 +380,7 @@ describe('MianbaoduoPay RMB webhook adapter', () => {
       assert.equal(okStarter.status, 200);
       const body1 = (await okStarter.json()) as Record<string, unknown>;
       assert.equal(body1['action'], 'minted');
-      assert.equal(body1['creditsRemaining'], 5000);
+      assert.equal(body1['creditsRemaining'], 1000);
       assert.equal(body1['apiKey'], undefined);
       assert.equal(delivered.length, 1);
       const mintedStarterKey = String(delivered[0]!['apiKey']);
@@ -414,7 +414,7 @@ describe('MianbaoduoPay RMB webhook adapter', () => {
       assert.equal(okPro.status, 200);
       const proBody = (await okPro.json()) as Record<string, unknown>;
       assert.equal(proBody['action'], 'minted');
-      assert.equal(proBody['creditsRemaining'], 25000);
+      assert.equal(proBody['creditsRemaining'], 10000);
       assert.equal(proBody['apiKey'], undefined);
       assert.equal(delivered.length, 2);
       assert.equal(ctx.store.getStats().activeKeys, 2);
@@ -450,8 +450,8 @@ describe('billing store refund dedup & outbox cleanup', () => {
         transactionId: 'tx_m2',
         orderAmountCents: 4900,
       });
-      assert.equal(m1.creditsRemaining, 25000);
-      assert.equal(m2.creditsRemaining, 50000);
+      assert.equal(m1.creditsRemaining, 10000);
+      assert.equal(m2.creditsRemaining, 20000);
 
       const ref1 = store.processBillingEvent({
         eventId: 'evt_ref_original',
@@ -462,7 +462,7 @@ describe('billing store refund dedup & outbox cleanup', () => {
         refundAmountCents: 4900,
       });
       assert.equal(ref1.action, 'refunded_cycle');
-      assert.equal(ref1.creditsRemaining, 25000);
+      assert.equal(ref1.creditsRemaining, 10000);
 
       // Manual resend with DIFFERENT eventId but SAME refundId -> MUST NOT double-deduct!
       const refResend = store.processBillingEvent({
@@ -477,7 +477,7 @@ describe('billing store refund dedup & outbox cleanup', () => {
       assert.equal(refResend.action, 'duplicate');
       const inspected = store.inspectApiKey(m1.apiKey!);
       assert.equal(inspected.ok, true);
-      if (inspected.ok) assert.equal(inspected.creditsRemaining, 25000);
+      if (inspected.ok) assert.equal(inspected.creditsRemaining, 10000);
     } finally {
       store.close();
       rmSync(dir, { recursive: true, force: true });
@@ -649,7 +649,7 @@ describe('Glama ownership claim & official Mianbaoduo order-detail verification'
       assert.equal(realRes.status, 200);
       const realBody = (await realRes.json()) as Record<string, unknown>;
       assert.equal(realBody['action'], 'minted');
-      assert.equal(realBody['creditsRemaining'], 5000);
+      assert.equal(realBody['creditsRemaining'], 1000);
       assert.equal('apiKey' in realBody, false);
       assert.equal(delivered.length, 1);
       assert.equal(delivered[0]!['customerEmail'], 'buyer-cn@example.com');
@@ -664,7 +664,7 @@ describe('Glama ownership claim & official Mianbaoduo order-detail verification'
       assert.equal(claimRes.status, 200);
       const claimBody = (await claimRes.json()) as Record<string, unknown>;
       assert.equal(claimBody['idempotent'], true);
-      assert.equal(claimBody['creditsRemaining'], 5000);
+      assert.equal(claimBody['creditsRemaining'], 1000);
       assert.equal(delivered.length, 1);
     } finally {
       await ctx.cleanup();

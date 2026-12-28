@@ -3,7 +3,7 @@
  *
  * Setup (3 steps):
  *   1. Open Google Sheets -> Extensions -> Apps Script -> paste this file -> Save.
- *   2. Run menu: "Brazil Trade Intel -> Set Email (50 free/mo)" (or paste your paid API key).
+ *   2. Run menu: "Brazil Trade Intel -> Set Email (10 free/mo)" (or paste your paid API key).
  *   3. Use in any cell:
  *        =BR_LANDED_COST(25, "PA", "shopee_br", 85)
  *        =BR_CLIFF_ALERT(25, "PA", "shopee_br", 85)
@@ -18,7 +18,7 @@ var BTI_PROP_API_KEY = 'BTI_API_KEY';
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Brazil Trade Intel')
-    .addItem('Set Email (50 free/mo)', 'btiConfigureEmail')
+    .addItem('Set Email (10 free/mo)', 'btiConfigureEmail')
     .addItem('Set Paid API Key', 'btiConfigureApiKey')
     .addItem('Clear Credentials', 'btiClearCredentials')
     .addToUi();
@@ -27,14 +27,14 @@ function onOpen() {
 function btiConfigureEmail() {
   var ui = SpreadsheetApp.getUi();
   var res = ui.prompt(
-    'Brazil Trade Intel — Free Quota (50/mo)',
+    'Brazil Trade Intel — Free Quota (10/mo)',
     'Enter your email (stored only in your Sheet UserProperties; server stores SHA-256 hash only):',
     ui.ButtonSet.OK_CANCEL
   );
   if (res.getSelectedButton() === ui.Button.OK) {
     var email = res.getResponseText().trim();
     PropertiesService.getUserProperties().setProperty(BTI_PROP_EMAIL, email);
-    ui.alert('Saved email for 50 free calls/month.');
+    ui.alert('Saved email for 10 free calls/month.');
   }
 }
 
@@ -82,7 +82,7 @@ function btiCallCalc_(fobUsd, uf, channel, retailPriceBrl, freightUsd) {
   if (!apiKey && !email) {
     return {
       ok: false,
-      cellMessage: 'Menu -> Brazil Trade Intel -> Set Email (50 free/mo) or API Key'
+      cellMessage: 'Menu -> Brazil Trade Intel -> Set Email (10 free/mo) or API Key'
     };
   }
 
