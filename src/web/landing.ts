@@ -595,7 +595,7 @@ const PAGE_CSS = `    :root {
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
     *, *::before, *::after { box-sizing: border-box; }
-    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overscroll-behavior: none; overflow-x: hidden; }
     body { margin: 0; color: var(--ink); background: var(--bg); font-family: var(--sans); line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
     a { color: inherit; text-decoration: none; }
     button, input, select { font: inherit; }
@@ -685,7 +685,7 @@ const PAGE_CSS = `    :root {
     .status.warn { color: var(--amber); }
     .status.error { color: var(--red); }
 
-    .calc-result { padding: 24px; background: linear-gradient(180deg, #fbfdf9, #f4f8f3); }
+    .calc-result { min-width: 0; padding: 24px; background: linear-gradient(180deg, #fbfdf9, #f4f8f3); overflow: hidden; }
     .result-kicker { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .result-kicker strong { font-size: 12px; }
     .result-kicker span { color: var(--muted-2); font-size: 10px; }
@@ -743,8 +743,16 @@ const PAGE_CSS = `    :root {
     .code-panel { margin-top: 10px; border: 1px solid #29473a; border-radius: 16px; background: #10231c; overflow: hidden; box-shadow: 0 18px 42px -30px rgba(10, 39, 25, .72); }
     .code-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-bottom: 1px solid #29473a; color: #9eb7a8; font-family: var(--mono); font-size: 10px; }
     .code-toolbar button { min-height: 30px; padding: 5px 9px; border: 1px solid #436a56; border-radius: 8px; background: transparent; color: #d7f35e; cursor: pointer; font-size: 10px; font-weight: 800; }
-    pre { margin: 0; padding: 18px; color: #ecf7ed; font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    pre { margin: 0; padding: 18px; color: #ecf7ed; font: 12px/1.65 var(--mono); white-space: pre; overflow-x: auto; }
     .code-panel[hidden] { display: none; }
+
+    .surface-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; align-items: stretch; }
+    .surface { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 22px; transition: transform .18s ease, box-shadow .18s ease; }
+    .surface:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -22px rgba(25, 49, 38, .35); }
+    .surface .tag { align-self: flex-start; padding: 3px 9px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
+    .surface h3 { margin: 4px 0 0; font-size: 18px; letter-spacing: -.03em; }
+    .surface p { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .surface a.more { margin-top: 5px; color: var(--green); font-size: 12px; font-weight: 850; }
 
     .market-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .market-card { padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
@@ -772,9 +780,11 @@ const PAGE_CSS = `    :root {
     .cliff-label.below { top: auto; bottom: -4px; }
     .your-price { position: absolute; z-index: 1; top: 16px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--green); }
     .your-price span { position: absolute; top: 100%; left: 50%; padding: 1px 6px; margin-top: 2px; border-radius: 4px; color: #fff; background: var(--green); font-size: 10px; font-weight: 750; white-space: nowrap; transform: translateX(-50%); }
+    .ladder-head { display: grid; grid-template-columns: 190px minmax(0, 1fr) 270px; gap: 28px; padding-bottom: 6px; border-bottom: 1px solid var(--line-strong); }
 
     .pricing { padding-block: 92px; border-top: 1px solid var(--line); }
     .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .rmb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 820px; }
     .plan { position: relative; padding: 23px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
     .plan.popular { border-color: var(--green); box-shadow: 0 22px 46px -32px rgba(18, 100, 71, .72); }
     .plan-tag { min-height: 20px; color: var(--green); font-size: 10px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; }
@@ -789,6 +799,8 @@ const PAGE_CSS = `    :root {
     .plan .button { width: 100%; margin-top: 20px; }
     .quota-note { margin-top: 18px; padding: 15px 17px; border: 1px solid #d3e6a1; border-radius: 14px; background: var(--lime-soft); color: #4c5b1c; font-size: 12px; }
     .quota-note b { color: var(--ink); }
+    .pricing-foot { margin: 22px 0 0; color: var(--muted); font-size: 13px; }
+    .table-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; }
 
     .footer { padding-block: 38px 48px; border-top: 1px solid var(--line); background: #e8eee8; }
     .footer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; }
@@ -806,7 +818,7 @@ const PAGE_CSS = `    :root {
     @media (max-width: 780px) {
       .wrap { width: min(100% - 28px, 620px); }
       .topbar { position: static; }
-      .nav { min-height: 64px; flex-wrap: wrap; padding-block: 9px; gap: 10px 14px; }
+      .nav { min-height: 64px; height: auto; flex-wrap: wrap; padding-block: 9px; gap: 10px 14px; }
       .nav-links { order: 3; width: 100%; justify-content: space-between; gap: 12px; overflow-x: auto; }
       .nav-links a { padding-block: 7px; white-space: nowrap; }
       .nav-cta { margin-left: auto; }
@@ -820,19 +832,26 @@ const PAGE_CSS = `    :root {
       .calc-result { padding: 18px 16px 20px; }
       .signal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .section, .integration, .pricing { padding-block: 66px; }
-      .steps, .market-grid, .pricing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .integration-grid { grid-template-columns: 1fr; }
+      .steps, .market-grid, .pricing-grid, .surface-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .integration-grid { grid-template-columns: minmax(0, 1fr); }
+      .integration-grid > *, .integration-list li, .tabs, .code-panel { min-width: 0; }
+      .integration-list li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
       .footer-top { flex-direction: column; }
       .footer-links { justify-content: flex-start; }
     }
     @media (max-width: 480px) {
+      .nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; height: auto; }
+      .brand { min-width: 0; }
+      .brand-copy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .nav-cta { grid-column: 1 / -1; width: 100%; }
+      .nav-links { grid-column: 1 / -1; width: 100%; }
       .hero-actions .button { width: 100%; }
       .field-grid, .context-fields { grid-template-columns: 1fr; }
       .result-lead { grid-template-columns: 1fr; }
       .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .metric:last-child { grid-column: 1 / -1; }
       .compare-head, .compare-row { grid-template-columns: 1.25fr .9fr .9fr; font-size: 10px; }
-      .steps, .market-grid, .pricing-grid { grid-template-columns: 1fr; }
+      .steps, .market-grid, .pricing-grid, .surface-grid, .rmb-grid { grid-template-columns: 1fr; }
       .step { min-height: auto; }
       .plan p, .plan ul { min-height: auto; }
       .price strong { font-size: 34px; }
@@ -1133,7 +1152,7 @@ export function renderLocalizedLandingHtml(
                 <div class="calc-note"><span class="mono">${escapeHtml(copy.rateNote)}</span><span>USD/BRL ${locale === 'pt' ? 'R$ 5,68' : 'R$ 5.68'} / USD</span></div>
               </form>
 
-              <section class="calc-result calc-out" id="calc-results" aria-live="polite" aria-label="${escapeHtml(copy.resLandedLabel)}">
+              <section class="calc-result" id="calc-results" aria-live="polite" aria-label="${escapeHtml(copy.resLandedLabel)}">
                 <div class="result-kicker"><strong>${escapeHtml(copy.resRegimeLabel)}</strong><span id="result-freshness">${escapeHtml(copy.calcLead)}</span></div>
                 <div class="result-lead">
                   <div class="recommend"><small>${escapeHtml(copy.resRegimeLabel)}</small><strong id="res-regime">&mdash;</strong><p id="res-savings">${escapeHtml(copy.resSavingsPlaceholder)}</p></div>
@@ -1182,8 +1201,8 @@ export function renderLocalizedLandingHtml(
     </section>
 
     <section class="integration" id="api">
+      <span id="quickstart" class="anchor-target" aria-hidden="true"></span>
       <div class="wrap integration-grid">
-        <span id="quickstart" class="anchor-target" aria-hidden="true"></span>
         <div>
           <div class="section-heading"><span class="eyebrow">${escapeHtml(copy.quickEyebrow)}</span><h2>${escapeHtml(copy.quickTitle)}</h2><p>${escapeHtml(copy.quickLead)}</p></div>
           <ul class="integration-list">
