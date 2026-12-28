@@ -565,239 +565,343 @@ function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replaceAll('<', '\\u003c');
 }
 
-const PAGE_CSS = `
-    .partner-banner { background: var(--night); color: var(--night-ink); font-size: 13px; padding: 8px 0; text-align: center; }
-    .partner-banner strong { color: var(--yellow); }
+const PAGE_CSS = `    :root {
+      --bg: #f4f6f1;
+      --bg-deep: #e9eee8;
+      --surface: #ffffff;
+      --surface-soft: #f8faf7;
+      --ink: #12221b;
+      --muted: #5f6f65;
+      --muted-2: #849188;
+      --line: #dbe3dc;
+      --line-strong: #c8d4ca;
+      --green: #126447;
+      --green-strong: #0c4b36;
+      --green-soft: #dff1e7;
+      --lime: #d7f35e;
+      --lime-soft: #f1facd;
+      --amber: #9d6100;
+      --amber-soft: #fff3cf;
+      --red: #a23b2b;
+      --red-soft: #fde9e5;
+      --blue: #315f9d;
+      --blue-soft: #e8f0ff;
+      --shadow: 0 24px 56px -32px rgba(25, 49, 38, .28);
+      --shadow-sm: 0 10px 24px -18px rgba(25, 49, 38, .22);
+      --radius-xl: 26px;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+    body { margin: 0; color: var(--ink); background: var(--bg); font-family: var(--sans); line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    a { color: inherit; text-decoration: none; }
+    button, input, select { font: inherit; }
+    button, a, [role="button"] { touch-action: manipulation; }
+    button { user-select: none; -webkit-user-select: none; }
+    input, select { font-size: max(1rem, 1em); }
+    :focus-visible { outline: 3px solid rgba(35, 126, 82, .44); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+    .wrap { width: min(1180px, calc(100% - 40px)); margin-inline: auto; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .mono { font-family: var(--mono); }
+    .num { font-variant-numeric: tabular-nums; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 9px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .eyebrow::before { content: ""; width: 22px; height: 2px; border-radius: 99px; background: var(--lime); }
+    .section { padding-block: 92px; }
+    .section-heading { max-width: 700px; margin-bottom: 34px; }
+    .section-heading h2 { margin: 12px 0 12px; font-size: clamp(30px, 4vw, 48px); line-height: 1.04; letter-spacing: -.045em; }
+    .section-heading p { margin: 0; color: var(--muted); font-size: 17px; max-width: 62ch; }
 
-    /* Hero */
-    .hero { position: relative; padding: 56px 0 72px; overflow: hidden; }
-    .hero::before {
-      content: ""; position: absolute; inset: 0; pointer-events: none;
-      background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
-      background-size: 44px 44px; opacity: 0.55;
-      -webkit-mask-image: radial-gradient(ellipse 70% 60% at 30% 20%, #000 10%, transparent 75%);
-      mask-image: radial-gradient(ellipse 70% 60% at 30% 20%, #000 10%, transparent 75%);
-    }
-    .hero::after {
-      content: ""; position: absolute; width: 620px; height: 620px; right: -160px; top: -120px; pointer-events: none;
-      background: radial-gradient(circle, rgba(242, 194, 48, 0.28), rgba(242, 194, 48, 0) 65%);
-    }
-    .hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 56px; align-items: start; }
-    .hero-copy { padding-top: 26px; }
-    .badge {
-      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 999px;
-      background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; font-weight: 650; color: var(--ink-2);
-    }
-    .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green-2); box-shadow: 0 0 0 3px var(--green-soft); }
-    .hero h1 {
-      font-family: var(--serif); font-weight: 600; letter-spacing: -0.028em; line-height: 1.04;
-      font-size: clamp(38px, 5vw, 58px); margin: 22px 0 20px;
-    }
-    .hero h1 em { font-style: normal; background: linear-gradient(transparent 62%, rgba(242, 194, 48, 0.55) 62%); }
-    .lead { font-size: 17.5px; color: var(--muted); margin: 0 0 30px; max-width: 560px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    .jump-calc { display: none; margin-top: 18px; font-size: 14px; font-weight: 650; }
-    .ledger { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin-top: 44px; border-top: 1px solid var(--line-strong); }
-    .ledger-item { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); }
-    .ledger-item:nth-child(odd) { border-right: 1px solid var(--line); }
-    .ledger-item:nth-child(even) { padding-left: 18px; }
-    .ledger-item .kpi { font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1; color: var(--green); }
-    .ledger-item strong { display: block; font-size: 13.5px; margin: 8px 0 2px; }
-    .ledger-item span { display: block; font-size: 12.5px; color: var(--subtle); line-height: 1.45; }
+    .topbar { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid rgba(200, 212, 202, .78); background: rgba(244, 246, 241, .86); backdrop-filter: saturate(1.3) blur(16px); -webkit-backdrop-filter: saturate(1.3) blur(16px); }
+    .nav { min-height: 70px; display: flex; align-items: center; gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; min-width: max-content; font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+    .brand-mark { width: 34px; height: 34px; display: block; }
+    .brand-copy { display: grid; gap: 1px; }
+    .brand-copy small { color: var(--muted-2); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+    .lang-switch a { min-width: 34px; min-height: 30px; padding: 4px 8px; border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 800; text-align: center; }
+    .lang-switch a.active-lang { color: var(--ink); background: var(--lime); box-shadow: 0 2px 6px rgba(28, 59, 39, .14); }
+    .lang-switch a:hover { color: var(--ink); text-decoration: none; }
+    .nav-links { display: flex; align-items: center; gap: 23px; margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 700; }
+    .nav-links a { padding-block: 22px; border-bottom: 2px solid transparent; }
+    .nav-links a:hover, .nav-links a:focus-visible { color: var(--ink); border-bottom-color: var(--lime); }
+    .lang-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+    .lang-switch button { min-width: 34px; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 999px; color: var(--muted); background: transparent; cursor: pointer; font-size: 11px; font-weight: 800; }
+    .lang-switch button[aria-pressed="true"] { color: var(--ink); background: var(--lime); box-shadow: 0 2px 6px rgba(28, 59, 39, .14); }
+    .nav-cta { min-height: 42px; padding: 10px 15px; border-radius: 999px; background: var(--green); color: white; font-size: 12px; font-weight: 800; box-shadow: 0 10px 20px -14px rgba(18, 100, 71, .9); }
+    .nav-cta:hover { background: var(--green-strong); }
 
-    /* Calculator */
-    .calc-card { overflow: hidden; scroll-margin-top: 84px; }
-    .calc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px 0; }
-    .calc-head h2 { margin: 0; font-size: 15px; font-weight: 750; letter-spacing: -0.01em; }
-    .calc-head .mono { font-size: 11.5px; color: var(--subtle); }
-    .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--green-2); text-transform: uppercase; letter-spacing: 0.06em; }
-    .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green-2); animation: pulse 1.8s ease-in-out infinite; }
-    @keyframes pulse { 50% { opacity: 0.35; } }
-    .calc-form { padding: 16px 22px 20px; }
-    .form-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; align-items: end; }
-    .form-grid .field { grid-column: span 2; }
-    .form-grid .field-uf { grid-column: span 1; }
-    .form-grid .field-regime { grid-column: span 3; }
-    .field label { display: block; font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 5px; letter-spacing: 0.01em; }
-    .field input, .field select {
-      width: 100%; height: 42px; padding: 0 11px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
-      font: inherit; font-size: 15px; color: var(--ink); background: #fff; font-variant-numeric: tabular-nums;
-    }
-    .field select { appearance: none; -webkit-appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 15px) 18px, calc(100% - 10px) 18px; background-size: 5px 5px; background-repeat: no-repeat; }
-    .field input:focus, .field select:focus { outline: none; border-color: var(--green-2); box-shadow: 0 0 0 3px rgba(19, 128, 79, 0.16); }
-    .calc-actions { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .calc-actions .btn { min-height: 42px; }
-    .share-status { font-size: 12.5px; color: var(--green-2); font-weight: 650; min-height: 18px; overflow-wrap: anywhere; }
-    .calc-note { font-size: 11.5px; color: var(--subtle); margin: 12px 0 0; line-height: 1.5; }
-    .error-msg { color: var(--red); font-size: 13px; font-weight: 600; margin-top: 8px; }
-    .error-msg:empty { display: none; }
-    .stale-hint { font-size: 12px; color: #8a6400; font-weight: 650; }
+    .hero { padding-block: 74px 34px; }
+    .hero-layout { display: grid; grid-template-columns: minmax(280px, .83fr) minmax(560px, 1.17fr); gap: 62px; align-items: center; }
+    .hero-copy h1 { margin: 18px 0 18px; max-width: 590px; font-size: clamp(44px, 6vw, 76px); line-height: .96; letter-spacing: -.068em; }
+    .hero-copy h1 span { color: var(--green); }
+    .hero-copy p { margin: 0; max-width: 570px; color: var(--muted); font-size: 18px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 27px; }
+    .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 18px; border: 1px solid transparent; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 800; transition: transform .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+    .button:hover { transform: translateY(-1px); }
+    .button.primary { background: var(--green); color: white; box-shadow: 0 14px 22px -17px rgba(18, 100, 71, .95); }
+    .button.primary:hover { background: var(--green-strong); }
+    .button.secondary { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+    .button.secondary:hover { border-color: var(--green); background: var(--surface-soft); }
+    .button.lime { background: var(--lime); color: var(--ink); }
+    .button.lime:hover { background: #c9e64c; }
+    .hero-proof { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 36px; }
+    .proof-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.62); color: var(--muted); font-size: 11px; font-weight: 700; }
+    .proof-chip b { color: var(--ink); font-size: 13px; }
+    .hero-aside { position: relative; }
+    .hero-aside::before { content: ""; position: absolute; inset: -28px -38px -30px -28px; border-radius: 42px; background: radial-gradient(circle at 78% 12%, rgba(215, 243, 94, .5), transparent 48%), linear-gradient(135deg, rgba(223, 241, 231, .72), rgba(244, 246, 241, 0)); z-index: -1; }
 
-    .calc-out { background: var(--night); color: var(--night-ink); padding: 22px; transition: opacity 0.2s ease; }
-    .calc-out.is-stale { opacity: 0.55; }
-    .calc-out.is-loading .out-big { opacity: 0.5; }
-    .out-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--night-muted); }
-    .out-top { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
-    .out-big { font-family: var(--serif); font-size: clamp(40px, 5vw, 54px); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; color: #fff; margin-top: 6px; transition: opacity 0.2s; }
-    .out-sub { font-size: 12.5px; color: var(--night-muted); margin-top: 4px; }
-    .regime-box { text-align: right; max-width: 52%; }
-    .regime-value { display: inline-block; margin-top: 8px; padding: 5px 12px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-weight: 750; font-size: 13.5px; }
-    .compare { margin-top: 22px; display: grid; gap: 12px; }
-    .bar-row { display: grid; grid-template-columns: 164px minmax(0, 1fr) 76px; gap: 12px; align-items: center; font-size: 12.5px; }
-    .bar-name { color: var(--night-ink); font-weight: 650; display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .bar-row.best .bar-name, .bar-row.best .bar-val { color: var(--yellow); font-weight: 750; }
-    .bar-track { position: relative; height: 12px; border-radius: 999px; background: var(--night-2); overflow: hidden; }
-    .bar-fill { display: flex; height: 100%; border-radius: 999px; overflow: hidden; transition: width 0.5s cubic-bezier(.2,.8,.2,1); }
-    .seg-goods { background: #5f7d6e; }
-    .seg-tax { background: var(--yellow); }
-    .bar-row.alt .seg-tax { background: #c46a4f; }
-    .bar-val { text-align: right; font-family: var(--mono); font-size: 12.5px; color: #fff; }
-    .bar-row.muted .bar-val, .bar-row.muted .bar-name { color: var(--night-muted); }
-    .legend { display: flex; gap: 16px; font-size: 11.5px; color: var(--night-muted); margin-top: 2px; }
-    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-    .out-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 22px; background: var(--night-line); border: 1px solid var(--night-line); border-radius: var(--radius-sm); overflow: hidden; }
-    .metric { background: var(--night); padding: 14px 16px; }
-    .metric-value { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-    .metric-value.pos { color: #7ee2a8; }
-    .metric-value.neg { color: #ff9c84; }
-    .metric-sub { font-size: 12px; color: var(--night-muted); margin-top: 2px; }
-    #res-warnings { margin-top: 14px; display: grid; gap: 8px; }
-    .warning-box { display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(242, 194, 48, 0.12); border: 1px solid rgba(242, 194, 48, 0.35); color: #fbe7a6; font-size: 12.5px; line-height: 1.45; }
-    .warning-box::before { content: "!"; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--yellow); color: var(--ink); font-weight: 800; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
-    .ok-box { padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(126, 226, 168, 0.1); border: 1px solid rgba(126, 226, 168, 0.28); color: #bdf0d0; font-size: 12.5px; }
-    .breakdown { margin-top: 16px; border-top: 1px solid var(--night-line); padding-top: 12px; }
-    .breakdown summary { cursor: pointer; font-size: 12.5px; font-weight: 650; color: var(--night-muted); list-style: none; }
-    .breakdown summary::-webkit-details-marker { display: none; }
-    .breakdown summary::after { content: " +"; }
-    .breakdown[open] summary::after { content: " −"; }
-    .table-scroll { overflow-x: auto; }
-    .regime-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; min-width: 420px; }
-    .regime-table th, .regime-table td { padding: 8px 6px; border-bottom: 1px solid var(--night-line); text-align: left; white-space: nowrap; }
-    .regime-table th { color: var(--night-muted); font-weight: 650; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-    .regime-table td.num, .regime-table th.num { text-align: right; }
+    .calculator { scroll-margin-top: 92px; border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow); overflow: clip; }
+    .calc-top { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 24px; border-bottom: 1px solid var(--line); background: var(--surface-soft); }
+    .calc-top h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+    .calc-top p { margin: 4px 0 0; color: var(--muted-2); font-size: 11px; }
+    .live-badge { display: inline-flex; align-items: center; gap: 7px; color: var(--green); font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+    .live-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #47bf7d; box-shadow: 0 0 0 4px var(--green-soft); animation: pulse 1.8s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .35; } }
+    .calc-grid { display: grid; grid-template-columns: minmax(260px, .82fr) minmax(310px, 1.18fr); }
+    .calc-form { padding: 24px; border-right: 1px solid var(--line); }
+    .calc-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .calc-form legend { margin-bottom: 17px; padding: 0; font-size: 12px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .field-grid .field:nth-child(3), .field-grid .field:nth-child(4) { grid-column: 1 / -1; }
+    .field-grid .field:nth-child(5) { grid-column: 1 / -1; }
+    .field { display: grid; gap: 7px; min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { color: var(--muted); font-size: 11px; font-weight: 800; }
+    .field input, .field select { width: 100%; min-height: 48px; padding: 11px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+    .field input:focus, .field select:focus { border-color: var(--green); outline: 3px solid rgba(18, 100, 71, .14); }
+    .field .hint { color: var(--muted-2); font-size: 10px; }
+    .field select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 17px) 21px, calc(100% - 12px) 21px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+    .context-toggle { display: inline-flex; align-items: center; gap: 7px; margin-top: 17px; padding: 0; border: 0; background: transparent; color: var(--green); cursor: pointer; font-size: 11px; font-weight: 800; }
+    .context-toggle span { display: inline-block; font-size: 16px; line-height: 1; transition: transform .18s ease; }
+    .context-toggle[aria-expanded="true"] span { transform: rotate(45deg); }
+    .context-fields { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .context-fields[data-open="true"] { display: grid; }
+    .calc-form .button { width: 100%; margin-top: 20px; }
+    .calc-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--muted-2); font-size: 10px; }
+    .status { min-height: 18px; margin-top: 10px; color: var(--muted); font-size: 11px; }
+    .status.warn { color: var(--amber); }
+    .status.error { color: var(--red); }
 
-    /* Fee cliffs */
-    .cliffs { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .calc-result { padding: 24px; background: linear-gradient(180deg, #fbfdf9, #f4f8f3); }
+    .result-kicker { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .result-kicker strong { font-size: 12px; }
+    .result-kicker span { color: var(--muted-2); font-size: 10px; }
+    .result-lead { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(130px, .75fr); gap: 14px; align-items: stretch; margin-top: 17px; }
+    .recommend { padding: 17px; border-radius: var(--radius-lg); background: var(--green); color: white; }
+    .recommend small { display: block; color: #c5e6d4; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+    .recommend strong { display: block; margin-top: 7px; font-size: 22px; letter-spacing: -.03em; }
+    .recommend p { margin: 6px 0 0; color: #d9f0e2; font-size: 11px; }
+    .active-cost { padding: 17px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+    .active-cost small { display: block; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+    .active-cost strong { display: block; margin-top: 7px; color: var(--green-strong); font-size: 26px; letter-spacing: -.04em; }
+    .active-cost span { color: var(--muted); font-size: 11px; }
+    .metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+    .metric { padding: 12px 11px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+    .metric small { display: block; color: var(--muted); font-size: 10px; font-weight: 750; }
+    .metric strong { display: block; margin-top: 5px; font-size: 18px; letter-spacing: -.03em; }
+    .metric span { display: block; margin-top: 2px; color: var(--muted-2); font-size: 10px; }
+    .compare { margin-top: 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+    .compare-head, .compare-row { display: grid; grid-template-columns: 1.2fr .85fr .85fr; gap: 10px; align-items: center; padding: 10px 12px; font-size: 11px; }
+    .compare-head { color: var(--muted); background: var(--surface-soft); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+    .compare-row + .compare-row { border-top: 1px solid var(--line); }
+    .compare-row strong { font-size: 12px; }
+    .compare-row .recommended { color: var(--green); font-weight: 850; }
+    .breakdown { margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line); }
+    .breakdown summary { cursor: pointer; color: var(--ink); font-size: 12px; font-weight: 850; }
+    .breakdown-list { display: grid; gap: 7px; margin-top: 11px; }
+    .breakdown-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; }
+    .breakdown-row strong { color: var(--ink); font-weight: 800; }
+    .fee-cliff { display: grid; grid-template-columns: auto 1fr; gap: 11px; align-items: start; margin-top: 15px; padding: 12px; border: 1px solid #f1d58c; border-radius: 14px; background: var(--amber-soft); color: #6f4b00; }
+    .fee-cliff.info { border-color: #c8dafa; background: var(--blue-soft); color: #274e86; }
+    .fee-cliff svg { width: 17px; height: 17px; margin-top: 2px; }
+    .fee-cliff strong { display: block; font-size: 11px; }
+    .fee-cliff p { margin: 3px 0 0; font-size: 11px; line-height: 1.45; }
+
+    .signal-strip { padding-block: 26px; border-block: 1px solid var(--line); background: rgba(255,255,255,.34); }
+    .signal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .signal { padding: 12px 15px; border-left: 2px solid var(--lime); }
+    .signal b { display: block; font-size: 20px; letter-spacing: -.04em; }
+    .signal span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .step { min-height: 190px; padding: 21px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+    .step-num { display: inline-flex; align-items: center; justify-content: center; width: 29px; height: 29px; border-radius: 9px; background: var(--lime); color: var(--ink); font-size: 12px; font-weight: 900; }
+    .step h3 { margin: 20px 0 7px; font-size: 18px; letter-spacing: -.03em; }
+    .step p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .integration { padding-block: 92px; background: var(--bg-deep); border-block: 1px solid var(--line); }
+    .integration-grid { display: grid; grid-template-columns: minmax(260px, .72fr) minmax(430px, 1.28fr); gap: 48px; align-items: start; }
+    .integration-list { display: grid; gap: 9px; margin: 26px 0 0; padding: 0; list-style: none; }
+    .integration-list li { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
+    .integration-list li::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--green); }
+    .tabs { display: flex; gap: 7px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 14px; background: rgba(255,255,255,.66); }
+    .tab { flex: 1; min-height: 42px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 800; }
+    .tab[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 5px 12px -10px rgba(18, 34, 27, .5); }
+    .code-panel { margin-top: 10px; border: 1px solid #29473a; border-radius: 16px; background: #10231c; overflow: hidden; box-shadow: 0 18px 42px -30px rgba(10, 39, 25, .72); }
+    .code-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-bottom: 1px solid #29473a; color: #9eb7a8; font-family: var(--mono); font-size: 10px; }
+    .code-toolbar button { min-height: 30px; padding: 5px 9px; border: 1px solid #436a56; border-radius: 8px; background: transparent; color: #d7f35e; cursor: pointer; font-size: 10px; font-weight: 800; }
+    pre { margin: 0; padding: 18px; color: #ecf7ed; font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .code-panel[hidden] { display: none; }
+
+    .market-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .market-card { padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+    .market-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 11px; background: var(--green-soft); color: var(--green); font-size: 13px; font-weight: 900; }
+    .market-card h3 { margin: 15px 0 7px; font-size: 16px; letter-spacing: -.025em; }
+    .market-card p { min-height: 54px; margin: 0; color: var(--muted); font-size: 12px; }
+    .market-card small { display: block; margin-top: 15px; color: var(--green); font-size: 11px; font-weight: 850; }
+    .cliff-ladder { margin-top: 30px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+    .ladder-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .ladder-heading h3 { margin: 0; font-size: 15px; }
+    .ladder-heading span { color: var(--muted-2); font-size: 10px; }
     .ladder { display: grid; gap: 4px; }
-    .ladder-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 270px; gap: 28px; align-items: center; padding: 22px 0; border-bottom: 1px dashed var(--line-strong); }
+    .ladder-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 270px; gap: 28px; align-items: center; padding: 18px 0; border-bottom: 1px dashed var(--line-strong); }
     .ladder-row:last-child { border-bottom: none; }
-    .ladder-name { font-weight: 700; font-size: 15px; }
-    .ladder-note { font-size: 13px; color: var(--muted); }
+    .ladder-name { font-size: 13px; font-weight: 800; }
+    .ladder-note { color: var(--muted); font-size: 11px; }
     .track { position: relative; height: 44px; }
-    .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--paper-2); border-radius: 2px; }
-    .track-scale { position: relative; height: 18px; font-family: var(--mono); font-size: 11px; color: var(--subtle); }
+    .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--bg-deep); border-radius: 2px; }
+    .track-scale { position: relative; height: 18px; color: var(--muted-2); font: 10px var(--mono); }
     .track-scale span { position: absolute; transform: translateX(-50%); }
     .track-scale span:first-child { transform: none; }
     .track-scale span:last-child { transform: translateX(-100%); }
     .cliff { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 3px; background: var(--ink); transform: rotate(45deg); }
-    .cliff-label { position: absolute; font-family: var(--mono); font-size: 11.5px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); top: -2px; }
+    .cliff-label { position: absolute; top: -2px; color: var(--ink); font: 700 10px var(--mono); white-space: nowrap; transform: translateX(-50%); }
     .cliff-label.below { top: auto; bottom: -4px; }
-    .your-price { position: absolute; top: 16px; bottom: 6px; width: 2px; margin-left: -1px; background: var(--green-2); border-radius: 2px; }
-    .your-price { z-index: 1; }
-    .your-price span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 10.5px; font-weight: 750; color: #fff; background: var(--green-2); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
-    .ladder-head { display: grid; grid-template-columns: 190px minmax(0, 1fr) 270px; gap: 28px; padding-bottom: 6px; border-bottom: 1px solid var(--line-strong); }
+    .your-price { position: absolute; z-index: 1; top: 16px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--green); }
+    .your-price span { position: absolute; top: 100%; left: 50%; padding: 1px 6px; margin-top: 2px; border-radius: 4px; color: #fff; background: var(--green); font-size: 10px; font-weight: 750; white-space: nowrap; transform: translateX(-50%); }
 
-    /* Surfaces */
-    .surface-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-    .surface { padding: 26px; display: flex; flex-direction: column; gap: 10px; transition: transform 0.2s ease, box-shadow 0.2s ease; }
-    .surface:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19, 32, 26, 0.04), 0 26px 50px -26px rgba(19, 32, 26, 0.35); }
-    .surface .tag { align-self: flex-start; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 9px; border-radius: 999px; background: var(--green-soft); color: var(--green); }
-    .surface h3 { margin: 4px 0 0; font-family: var(--serif); font-size: 23px; font-weight: 600; letter-spacing: -0.01em; }
-    .surface p { margin: 0; color: var(--muted); font-size: 14.5px; flex: 1; overflow-wrap: anywhere; }
-    .surface a.more { font-weight: 700; font-size: 14px; margin-top: 6px; }
+    .pricing { padding-block: 92px; border-top: 1px solid var(--line); }
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .plan { position: relative; padding: 23px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+    .plan.popular { border-color: var(--green); box-shadow: 0 22px 46px -32px rgba(18, 100, 71, .72); }
+    .plan-tag { min-height: 20px; color: var(--green); font-size: 10px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; }
+    .plan h3 { margin: 16px 0 5px; font-size: 20px; letter-spacing: -.04em; }
+    .plan p { min-height: 38px; margin: 0; color: var(--muted); font-size: 12px; }
+    .price { display: flex; align-items: baseline; gap: 6px; margin: 20px 0 15px; }
+    .price strong { font-size: 38px; letter-spacing: -.06em; }
+    .price span { color: var(--muted); font-size: 11px; font-weight: 800; }
+    .plan ul { display: grid; gap: 9px; min-height: 133px; margin: 0; padding: 0; list-style: none; }
+    .plan li { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }
+    .plan li::before { content: "✓"; color: var(--green); font-weight: 900; }
+    .plan .button { width: 100%; margin-top: 20px; }
+    .quota-note { margin-top: 18px; padding: 15px 17px; border: 1px solid #d3e6a1; border-radius: 14px; background: var(--lime-soft); color: #4c5b1c; font-size: 12px; }
+    .quota-note b { color: var(--ink); }
 
-    /* Pricing */
-    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
-    .rmb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: 820px; }
-    .pricing-card { display: flex; flex-direction: column; padding: 28px; }
-    .pricing-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .pricing-head h3 { margin: 0; font-size: 16px; font-weight: 750; }
-    .pill-accent { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--yellow); color: var(--ink); white-space: nowrap; }
-    .pill-code { font-family: var(--mono); font-size: 11px; color: var(--subtle); }
-    .price-row { display: flex; align-items: baseline; gap: 6px; margin: 18px 0 4px; }
-    .price { font-family: var(--serif); font-size: 50px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
-    .cadence { color: var(--subtle); font-size: 14px; }
-    .credits-label { font-weight: 700; font-size: 13.5px; color: var(--green); margin: 8px 0 10px; }
-    .plan-desc { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
-    .feature-list { list-style: none; padding: 16px 0 0; margin: 0 0 22px; flex: 1; font-size: 13.5px; border-top: 1px solid var(--line); }
-    .feature-list li { padding: 5px 0 5px 24px; position: relative; }
-    .feature-list li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 10px; height: 6px; border-left: 2px solid var(--green-2); border-bottom: 2px solid var(--green-2); transform: rotate(-45deg); }
-    .checkout-form { display: flex; flex-direction: column; gap: 8px; }
-    .checkout-form input { height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); font: inherit; font-size: 14px; background: #fff; color: var(--ink); }
-    .checkout-form input:focus { outline: none; border-color: var(--green-2); box-shadow: 0 0 0 3px rgba(19, 128, 79, 0.16); }
-    .checkout-status { font-size: 12.5px; color: var(--muted); min-height: 18px; }
-    .card-featured { background: var(--night); color: var(--night-ink); border-color: var(--night); box-shadow: 0 30px 60px -30px rgba(15, 26, 21, 0.7); }
-    .card-featured .price, .card-featured h3 { color: #fff; }
-    .card-featured .cadence, .card-featured .plan-desc, .card-featured .checkout-status { color: var(--night-muted); }
-    .card-featured .credits-label { color: var(--yellow); }
-    .card-featured .feature-list { border-top-color: var(--night-line); }
-    .card-featured .feature-list li::before { border-color: var(--yellow); }
-    .card-featured .checkout-form input { background: var(--night-2); border-color: var(--night-line); color: #fff; }
-    .card-featured .checkout-form input::placeholder { color: var(--night-muted); }
-    .card-featured .btn-ghost { color: #fff; border-color: var(--night-line); }
-    .pricing-foot { margin-top: 22px; font-size: 13.5px; color: var(--muted); }
-    #rmb-pricing { padding-bottom: 0; }
+    .footer { padding-block: 38px 48px; border-top: 1px solid var(--line); background: #e8eee8; }
+    .footer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; }
+    .footer p { max-width: 520px; margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .footer-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px 18px; color: var(--muted); font-size: 11px; font-weight: 750; }
+    .disclaimer { margin-top: 28px; padding-top: 17px; border-top: 1px solid var(--line-strong); color: var(--muted-2); font-size: 10px; }
 
-    /* Quickstart */
-    .quick { background: var(--night); color: var(--night-ink); }
-    .quick .section-head h2 { color: #fff; }
-    .quick .section-head p { color: var(--night-muted); }
-    .quick .eyebrow { color: var(--yellow); }
-    .quick-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 48px; align-items: start; }
-    .quick-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; font-size: 14px; color: var(--night-muted); }
-    .quick-points code { color: var(--night-ink); background: var(--night-2); padding: 2px 6px; border-radius: 5px; font-size: 12.5px; }
-    .tabs { display: inline-flex; gap: 4px; margin-bottom: 12px; padding: 4px; border-radius: 999px; background: var(--night-2); border: 1px solid var(--night-line); }
-    .tab { padding: 6px 14px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 650; border: none; background: transparent; color: var(--night-muted); cursor: pointer; }
-    .tab.active { background: var(--yellow); color: var(--ink); }
-    .quick pre.code { background: #0a120e; }
-
-    /* Closing */
+    @media (max-width: 1040px) {
+      .hero-layout { grid-template-columns: 1fr; gap: 40px; }
+      .hero-copy { max-width: 700px; }
+      .hero-aside::before { inset: -24px -22px; }
+      .nav-links { gap: 14px; }
+      .integration-grid { gap: 30px; }
+    }
+    @media (max-width: 780px) {
+      .wrap { width: min(100% - 28px, 620px); }
+      .topbar { position: static; }
+      .nav { min-height: 64px; flex-wrap: wrap; padding-block: 9px; gap: 10px 14px; }
+      .nav-links { order: 3; width: 100%; justify-content: space-between; gap: 12px; overflow-x: auto; }
+      .nav-links a { padding-block: 7px; white-space: nowrap; }
+      .nav-cta { margin-left: auto; }
+      .hero { padding-block: 48px 25px; }
+      .hero-copy h1 { font-size: clamp(42px, 12vw, 64px); }
+      .hero-copy p { font-size: 16px; }
+      .calculator { border-radius: 20px; }
+      .calc-top { padding: 16px; }
+      .calc-grid { grid-template-columns: 1fr; }
+      .calc-form { border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px 20px; }
+      .calc-result { padding: 18px 16px 20px; }
+      .signal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .section, .integration, .pricing { padding-block: 66px; }
+      .steps, .market-grid, .pricing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .integration-grid { grid-template-columns: 1fr; }
+      .footer-top { flex-direction: column; }
+      .footer-links { justify-content: flex-start; }
+    }
+    @media (max-width: 480px) {
+      .hero-actions .button { width: 100%; }
+      .field-grid, .context-fields { grid-template-columns: 1fr; }
+      .result-lead { grid-template-columns: 1fr; }
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metric:last-child { grid-column: 1 / -1; }
+      .compare-head, .compare-row { grid-template-columns: 1.25fr .9fr .9fr; font-size: 10px; }
+      .steps, .market-grid, .pricing-grid { grid-template-columns: 1fr; }
+      .step { min-height: auto; }
+      .plan p, .plan ul { min-height: auto; }
+      .price strong { font-size: 34px; }
+      .code-panel pre { font-size: 11px; }
+    }
+    /* Production bindings for the approved workbench layout. */
+    .hidden { display: none !important; }
+    .partner-banner { padding: 9px 0; background: var(--green-strong); color: #ecf7ed; font-size: 12px; text-align: center; }
+    .partner-banner strong { color: var(--lime); }
+    .brand-copy { display: grid; gap: 1px; }
+    .brand-copy small { color: var(--muted-2); font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+    .footer .brand { color: var(--ink); }
+    .footer .brand-copy small { color: var(--muted); }
+    .surface { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+    .surface .more { color: var(--green); }
+    .checkout-form, .cn-checkout-form { display: grid; gap: 9px; margin-top: auto; }
+    .checkout-form input, .cn-checkout-form input, .cn-claim-form input { width: 100%; min-height: 44px; padding: 10px 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 14px; }
+    .checkout-form input:focus, .cn-checkout-form input:focus, .cn-claim-form input:focus { border-color: var(--green); outline: 3px solid rgba(18, 100, 71, .14); }
+    .checkout-status { min-height: 18px; color: var(--muted); font-size: 11px; }
+    .cn-claim-box { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+    .cn-claim-box h3 { margin: 0 0 6px; font-size: 1rem; }
+    .cn-claim-box p { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+    .cn-claim-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; align-items: center; }
+    .calc-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .calc-form legend { margin-bottom: 17px; padding: 0; font-size: 12px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; }
+    .field { display: grid; gap: 7px; min-width: 0; }
+    .field .hint { color: var(--muted-2); font-size: 10px; }
+    .calc-actions { margin-top: 20px; display: grid; gap: 9px; }
+    .calc-actions .button { width: 100%; margin-top: 0; }
+    .calc-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--muted-2); font-size: 10px; }
+    .share-status { min-height: 18px; color: var(--green); font-size: 11px; overflow-wrap: anywhere; }
+    .status { min-height: 18px; margin-top: 10px; color: var(--muted); font-size: 11px; }
+    .status.warn { color: var(--amber); }
+    .status.error, .error-msg { color: var(--red); }
+    .calc-result .compare { margin-top: 15px; }
+    .calc-result .compare-row { display: grid; grid-template-columns: 1.2fr .85fr .85fr; gap: 10px; align-items: center; padding: 10px 12px; font-size: 11px; }
+    .calc-result .compare-row + .compare-row { border-top: 1px solid var(--line); }
+    .calc-result .compare-row.recommended { color: var(--green); background: var(--surface-soft); }
+    .calc-result .compare-row span:last-child { text-align: right; font-family: var(--mono); }
+    .calc-result .legend { display: flex; gap: 16px; margin-top: 10px; color: var(--muted-2); font-size: 10px; }
+    .calc-result .legend i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
+    .calc-result .seg-goods { background: #82988b; }
+    .calc-result .seg-tax { background: var(--lime); }
+    .calc-result #res-warnings { display: grid; gap: 8px; margin-top: 15px; }
+    .warning-box, .ok-box { padding: 11px 12px; border: 1px solid #f1d58c; border-radius: 14px; background: var(--amber-soft); color: #6f4b00; font-size: 11px; line-height: 1.45; }
+    .warning-box::before { content: "!"; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; background: var(--amber); color: white; font-weight: 900; }
+    .ok-box { border-color: #c8dafa; background: var(--blue-soft); color: #274e86; }
+    .regime-table { width: 100%; min-width: 420px; border-collapse: collapse; font-size: 11px; }
+    .regime-table th, .regime-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    .regime-table th { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+    .regime-table td.num, .regime-table th.num { text-align: right; }
+    .calc-result.is-stale { opacity: .55; }
+    .calc-result.is-loading .active-cost strong { opacity: .5; }
+    .code-panel[hidden] { display: none; }
+    .integration-code { display: inline-flex; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+    .integration-list li { align-items: flex-start; flex-wrap: wrap; }
+    .integration-list li > span:last-child { color: var(--muted); }
+    .anchor-target { display: block; height: 0; scroll-margin-top: 92px; }
+    .footer { padding-block: 38px 48px; border-top: 1px solid var(--line); background: var(--bg-deep); }
+    .footer p { max-width: 520px; margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .footer-links a { color: var(--muted); }
+    .disclaimer { margin-top: 28px; padding-top: 17px; border-top: 1px solid var(--line-strong); color: var(--muted-2); font-size: 10px; }
     .closing { text-align: center; }
     .closing .display { max-width: 760px; margin: 0 auto 14px; }
-    .closing p { color: var(--muted); font-size: 16.5px; margin: 0 auto 28px; max-width: 560px; }
+    .closing p { max-width: 560px; margin: 0 auto 28px; color: var(--muted); font-size: 16px; }
     .closing .hero-actions { justify-content: center; }
+    @media (max-width: 1020px) { .ladder-row, .ladder-head { grid-template-columns: 150px minmax(0, 1fr); } .ladder-note { grid-column: 2; margin-top: -12px; } .ladder-head > span:last-child { display: none; } }
+    @media (max-width: 780px) { .integration-code { white-space: normal; } .ladder-row, .ladder-head { grid-template-columns: minmax(0, 1fr); gap: 6px; } .ladder-head > span:first-child { display: none; } .ladder-note { grid-column: auto; margin-top: 0; } }
 
-    @media (max-width: 1020px) {
-      .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-      .hero-copy { padding-top: 0; }
-      .jump-calc { display: inline-block; }
-      .quick-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-      .ladder-row, .ladder-head { grid-template-columns: 150px minmax(0, 1fr); }
-      .ladder-note { grid-column: 2; margin-top: -14px; }
-      .ladder-head .spacer-note { display: none; }
-    }
-    @media (max-width: 900px) {
-      .pricing-grid, .rmb-grid, .surface-grid { grid-template-columns: minmax(0, 1fr); }
-      .nav-links > a.hide-mobile { display: none; }
-    }
-    @media (max-width: 640px) {
-      .hero { padding: 36px 0 52px; }
-      .lead { font-size: 16px; }
-      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .form-grid .field, .form-grid .field-uf { grid-column: span 1; }
-      .form-grid .field-regime, .form-grid .field-channel { grid-column: span 2; }
-      .form-grid .field-uf { order: 4; }
-      .form-grid .field-channel { order: 5; }
-      .form-grid .field-regime { order: 6; }
-      .form-grid .field:nth-child(-n+3) { order: 1; }
-      .calc-form, .calc-out { padding-left: 16px; padding-right: 16px; }
-      .calc-head { padding: 16px 16px 0; }
-      .calc-head .mono { display: none; }
-      .calc-actions .btn { flex: 1 1 100%; }
-      .regime-box { text-align: left; max-width: none; }
-      .bar-row { grid-template-columns: 96px minmax(0, 1fr) 66px; gap: 8px; font-size: 12px; }
-      .ladder-row, .ladder-head { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-      .ladder-head .spacer-name { display: none; }
-      .ladder-row { padding: 16px 0 18px; }
-      .ladder-note { grid-column: auto; margin-top: 0; }
-      .track { margin: 10px 0 18px; }
-      .nav-links > a { display: none; }
-      .brand small { display: none; }
-      .hero-actions .btn { flex: 1 1 100%; }
-    }
-    @media (max-width: 340px) {
-      .brand-text { display: none; }
-    }
 `;
 
 export interface LandingRenderOptions {
@@ -826,150 +930,129 @@ export function renderLocalizedLandingHtml(
   const ufOptions = BRAZIL_UF_CODES.map(
     uf => `<option value="${uf}"${uf === initialUf ? ' selected' : ''}>${uf}</option>`,
   ).join('');
-
   const channelOptions = CHANNELS.map(
     ch => `<option value="${ch.value}"${ch.value === initialChannel ? ' selected' : ''}>${ch.label}</option>`,
   ).join('');
 
-  const ledgerHtml = copy.trust.map(
-    item => `<div class="ledger-item"><div class="kpi">${escapeHtml(item.kpi)}</div><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.desc)}</span></div>`,
-  ).join('');
-
+  const proofChips = copy.trust.slice(0, 3).map(item => `
+          <span class="proof-chip"><b>${escapeHtml(item.kpi)}</b> ${escapeHtml(item.title)}</span>`).join('');
+  const signals = copy.trust.map(item => `
+        <div class="signal"><b>${escapeHtml(item.kpi)}</b><span>${escapeHtml(item.title)}</span></div>`).join('');
+  const [workflowOne, workflowTwo, workflowThree] = copy.trust;
   const scaleTicks = [0, 50, 100, 150, 200, CLIFF_SCALE_MAX_BRL]
-    .map(v => `<span style="left:${pctOfScale(v)}">R$${v}</span>`)
+    .map(value => `<span style="left:${pctOfScale(value)}">R$${value}</span>`)
     .join('');
-
-  const ladderRows = CHANNELS.map(ch => {
-    const markers = ch.cliffs.map((brl, i) => `
+  const ladderRows = CHANNELS.map(channel => {
+    const markers = channel.cliffs.map((brl, index) => `
             <span class="cliff" style="left:${pctOfScale(brl)}" aria-hidden="true"></span>
-            <span class="cliff-label${i % 2 === 1 ? ' below' : ''}" style="left:${pctOfScale(brl)}">R$${brl}</span>`).join('');
+            <span class="cliff-label${index % 2 === 1 ? ' below' : ''}" style="left:${pctOfScale(brl)}">R$${brl}</span>`).join('');
     return `
-        <div class="ladder-row">
-          <div class="ladder-name">${escapeHtml(ch.label)}</div>
-          <div class="track" role="img" aria-label="${escapeHtml(`${ch.label}: ${ch.cliffs.map(c => `R$${c}`).join(', ')}`)}">${markers}
-            <span class="your-price hidden" data-channel="${ch.value}"><span></span></span>
-          </div>
-          <div class="ladder-note">${escapeHtml(copy.cliffNotes[ch.value])}</div>
-        </div>`;
+          <div class="ladder-row">
+            <div class="ladder-name">${escapeHtml(channel.label)}</div>
+            <div class="track" role="img" aria-label="${escapeHtml(`${channel.label}: ${channel.cliffs.map(value => `R$${value}`).join(', ')}`)}">${markers}
+              <span class="your-price hidden" data-channel="${channel.value}"><span></span></span>
+            </div>
+            <div class="ladder-note">${escapeHtml(copy.cliffNotes[channel.value])}</div>
+          </div>`;
   }).join('');
-
-  const surfaceCards = copy.surfaces.map(s => `
-        <article class="card surface">
-          <span class="tag">${escapeHtml(s.tag)}</span>
-          <h3>${escapeHtml(s.title)}</h3>
-          <p>${escapeHtml(s.desc)}</p>
-          <a class="more" href="${escapeHtml(s.href)}"${s.external ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(s.cta)} <span class="arrow" aria-hidden="true">→</span></a>
-        </article>`).join('');
+  const surfaceCards = copy.surfaces.map(surface => `
+          <article class="surface">
+            <span class="tag">${escapeHtml(surface.tag)}</span>
+            <h3>${escapeHtml(surface.title)}</h3>
+            <p>${escapeHtml(surface.desc)}</p>
+            <a class="more" href="${escapeHtml(surface.href)}"${surface.external ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(surface.cta)} <span aria-hidden="true">→</span></a>
+          </article>`).join('');
 
   const pricingCards = PLAN_LIST.map(plan => {
     const cadence = plan.billing === 'one_time' ? copy.oneTime : copy.perMonth;
-    const featureItems = plan.features.map(f => `<li>${escapeHtml(f)}</li>`).join('');
+    const featureItems = plan.features.slice(0, 3).map(f => `<li>${escapeHtml(f)}</li>`).join('');
     const featured = plan.code === 'pro_monthly';
-    const badge = featured ? `<span class="pill-accent">${escapeHtml(copy.mostPopular)}</span>` : '';
+    const badge = featured ? `<span class="plan-tag">${escapeHtml(copy.mostPopular)}</span>` : `<span class="plan-tag">${escapeHtml(plan.billing === 'one_time' ? copy.oneTime : copy.perMonth)}</span>`;
     return `
-        <article class="card pricing-card${featured ? ' card-featured' : ''}" data-plan="${plan.code}">
-          <div class="pricing-head">
-            <h3>${escapeHtml(plan.name)}</h3>
+          <article class="plan${featured ? ' popular' : ''}" data-plan="${plan.code}">
             ${badge}
-          </div>
-          <div class="price-row">
-            <span class="price">$${plan.priceUsd}</span>
-            <span class="cadence">${escapeHtml(cadence)}</span>
-          </div>
-          <p class="credits-label">${escapeHtml(plan.creditsLabel)}</p>
-          <p class="plan-desc">${escapeHtml(plan.description)}</p>
-          <ul class="feature-list">${featureItems}</ul>
-          <form class="checkout-form" data-plan-code="${plan.code}">
-            <label class="sr-only" for="email-${plan.code}">${escapeHtml(copy.emailLabel)} ${escapeHtml(plan.name)}</label>
-            <input id="email-${plan.code}" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
-            <button type="submit" class="btn ${featured ? 'btn-accent' : 'btn-primary'}">
-              ${escapeHtml(copy.buyPrefix)} ${escapeHtml(plan.name)}
-            </button>
-            <div class="checkout-status" aria-live="polite"></div>
-          </form>
-        </article>`;
+            <h3>${escapeHtml(plan.name)}</h3>
+            <p>${escapeHtml(plan.description)}</p>
+            <div class="price"><strong>$${plan.priceUsd}</strong><span>${escapeHtml(cadence)}</span></div>
+            <ul>${featureItems}</ul>
+            <form class="checkout-form" data-plan-code="${plan.code}">
+              <label class="sr-only" for="email-${plan.code}">${escapeHtml(copy.emailLabel)} ${escapeHtml(plan.name)}</label>
+              <input id="email-${plan.code}" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+              <button type="submit" class="button ${featured ? 'lime' : 'secondary'}">${escapeHtml(copy.buyPrefix)} ${escapeHtml(plan.name)}</button>
+              <div class="checkout-status" aria-live="polite"></div>
+            </form>
+          </article>`;
   }).join('');
 
   const rmbStarterCta = cnMianbaoduoEnabled
     ? `<form class="cn-checkout-form" data-cn-sku="cn_starter_5k">
               <label class="sr-only" for="email-cn-starter">接收 API Key 的邮箱</label>
               <input id="email-cn-starter" name="email" type="email" required placeholder="接收 API Key 的邮箱 (you@company.com)" autocomplete="email" />
-              <button type="submit" class="btn btn-primary">微信 / 支付宝购买 ¥139</button>
+              <button type="submit" class="button primary">微信 / 支付宝购买 ¥139</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
-    : `<a href="#pricing" class="btn btn-primary">使用下方收银台即时购买（$19 永久包 · 自动发卡）</a>`;
-
+    : `<a href="#pricing" class="button primary">使用下方收银台即时购买（$19 永久包 · 自动发卡）</a>`;
   const rmbProCta = cnMianbaoduoEnabled
     ? `<form class="cn-checkout-form" data-cn-sku="cn_pro_25k">
               <label class="sr-only" for="email-cn-pro">接收 API Key 的邮箱</label>
               <input id="email-cn-pro" name="email" type="email" required placeholder="接收 API Key 的邮箱 (you@company.com)" autocomplete="email" />
-              <button type="submit" class="btn btn-accent">微信 / 支付宝购买 ¥349</button>
+              <button type="submit" class="button lime">微信 / 支付宝购买 ¥349</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
-    : `<a href="/sheets" class="btn btn-ghost">先领免费 10 次/月 Google Sheets & 飞书模板</a>`;
-
+    : `<a href="/sheets" class="button secondary">先领免费 10 次/月 Google Sheets & 飞书模板</a>`;
   const rmbClaimBox = cnMianbaoduoEnabled
-    ? `<div class="card" style="margin-top:20px;padding:20px;">
-          <h3 style="margin:0 0 6px;font-size:1rem;">已在面包多完成支付？输入订单号 2 秒自动发卡</h3>
-          <p style="margin:0 0 14px;font-size:.9rem;opacity:.8;">系统直连面包多官方订单接口实时核验，通过后立刻签发并发送 API Key 到您的邮箱（幂等防重复）。</p>
-          <form id="cn-claim-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:center;">
+    ? `<div class="cn-claim-box">
+          <h3>已在面包多完成支付？输入订单号 2 秒自动发卡</h3>
+          <p>系统直连面包多官方订单接口实时核验，通过后立刻签发并发送 API Key 到您的邮箱（幂等防重复）。</p>
+          <form id="cn-claim-form" class="cn-claim-form">
             <input name="orderId" type="text" required placeholder="32 位面包多订单号" autocomplete="off" />
             <input name="email" type="email" required placeholder="接收 API Key 的邮箱" autocomplete="email" />
-            <button type="submit" class="btn btn-primary">核验订单并发送 Key</button>
+            <button type="submit" class="button primary">核验订单并发送 Key</button>
           </form>
-          <div id="cn-claim-status" class="checkout-status" aria-live="polite" style="margin-top:8px;"></div>
+          <div id="cn-claim-status" class="checkout-status" aria-live="polite"></div>
         </div>`
     : '';
-
   const rmbSection = locale === 'cn' ? `
-    <section id="rmb-pricing" class="section">
-      <div class="container">
-        <div class="section-head">
+    <section id="rmb-pricing" class="pricing">
+      <div class="wrap">
+        <div class="section-heading">
           <span class="eyebrow">人民币套餐</span>
           <h2>${escapeHtml(copy.rmbSectionTitle ?? '')}</h2>
           <p>${escapeHtml(copy.rmbSectionLead ?? '')}</p>
         </div>
-        <div class="rmb-grid">
-          <article class="card pricing-card">
-            <div class="pricing-head"><h3>永久包（1,000 次）</h3><span class="pill-code">cn_starter_5k</span></div>
-            <div class="price-row"><span class="price">¥139</span><span class="cadence">一次买断</span></div>
-            <p class="credits-label">1,000 次 API / MCP / 表格调用（永不过期）</p>
-            <ul class="feature-list">
-              <li>支持支付宝 / 微信（面包多Pay）</li>
-              <li>实时 BCB PTAX 汇率与 27 州 ICMS</li>
-              <li>Shopee / 美客多 / TikTok 断层预警</li>
-            </ul>
+        <div class="pricing-grid rmb-grid">
+          <article class="plan">
+            <span class="plan-tag">cn_starter_5k</span>
+            <h3>永久包（1,000 次）</h3>
+            <p>支持支付宝 / 微信（面包多Pay），额度永不过期。</p>
+            <div class="price"><strong>¥139</strong><span>一次买断</span></div>
+            <ul><li>1,000 次 API / MCP / 表格调用</li><li>实时 BCB PTAX 汇率与 27 州 ICMS</li><li>Shopee / 美客多 / TikTok 断层预警</li></ul>
             ${rmbStarterCta}
           </article>
-          <article class="card pricing-card card-featured">
-            <div class="pricing-head"><h3>专业月卡（10,000 次）</h3><span class="pill-accent">cn_pro_25k</span></div>
-            <div class="price-row"><span class="price">¥349</span><span class="cadence">/月</span></div>
-            <p class="credits-label">10,000 次 API / MCP / 表格调用</p>
-            <ul class="feature-list">
-              <li>适合选品团队、ERP 插件与 n8n 自动改价</li>
-              <li>CEP 自动识别州 + Comex Stat 贸易趋势</li>
-              <li>ANVISA 美妆合规门槛查询</li>
-            </ul>
+          <article class="plan popular">
+            <span class="plan-tag">cn_pro_25k</span>
+            <h3>专业月卡（10,000 次）</h3>
+            <p>适合选品团队、ERP 插件与 n8n 自动改价。</p>
+            <div class="price"><strong>¥349</strong><span>/月</span></div>
+            <ul><li>10,000 次 API / MCP / 表格调用</li><li>CEP 自动识别州 + Comex Stat 贸易趋势</li><li>ANVISA 美妆合规门槛查询</li></ul>
             ${rmbProCta}
           </article>
         </div>
         ${rmbClaimBox}
       </div>
-    </section>
-  ` : '';
+    </section>` : '';
 
   const partnerBanner = safeBrand
-    ? `<div id="partner-banner" class="partner-banner"><div class="container">${escapeHtml(copy.partnerPrefix)} <strong id="partner-brand-text">${escapeHtml(safeBrand)}</strong> &times; Brazil Trade Intel</div></div>`
-    : `<div id="partner-banner" class="partner-banner hidden"><div class="container">${escapeHtml(copy.partnerPrefix)} <strong id="partner-brand-text"></strong> &times; Brazil Trade Intel</div></div>`;
-
+    ? `<div id="partner-banner" class="partner-banner"><div class="wrap">${escapeHtml(copy.partnerPrefix)} <strong id="partner-brand-text">${escapeHtml(safeBrand)}</strong> &times; Brazil Trade Intel</div></div>`
+    : `<div id="partner-banner" class="partner-banner hidden"><div class="wrap">${escapeHtml(copy.partnerPrefix)} <strong id="partner-brand-text"></strong> &times; Brazil Trade Intel</div></div>`;
   const scriptConfig = { ...copy.script, shareCopied: copy.shareCopied, staleHint: copy.staleHint };
 
   return `<!doctype html>
 <html lang="${escapeHtml(copy.htmlLang)}">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f5f1e8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f6f1" />
   <title>${escapeHtml(og.title)}</title>
   <meta name="description" content="${escapeHtml(og.description)}" />
   <meta property="og:title" content="${escapeHtml(og.title)}" />
@@ -986,201 +1069,140 @@ export function renderLocalizedLandingHtml(
 </head>
 <body>
   ${partnerBanner}
-  <header class="site-header">
-    <div class="container nav">
-      <a href="${homeHref}" class="brand">${BRAND_MARK_SVG}<span class="brand-text">Brazil Trade Intel</span></a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#calculator" class="hide-mobile">${escapeHtml(copy.navCalc)}</a>
-        <a href="${pricingHref}">${escapeHtml(copy.navPricing)}</a>
+  <header class="topbar">
+    <div class="wrap nav">
+      <a class="brand" href="${homeHref}" aria-label="Brazil Trade Intel home">
+        ${BRAND_MARK_SVG}
+        <span class="brand-copy">Brazil Trade Intel<small>landed-cost workbench</small></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#calculator">${escapeHtml(copy.navCalc)}</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#api">${escapeHtml(copy.navApi)}</a>
         <a href="/sheets">${escapeHtml(copy.navSheets)}</a>
-        <a href="#quickstart" class="hide-mobile">${escapeHtml(copy.navApi)}</a>
-        <span class="lang-switch" aria-label="Language">
-          <a href="/" class="${locale === 'en' ? 'active-lang' : ''}" hreflang="en">EN</a>
-          <a href="/pt" class="${locale === 'pt' ? 'active-lang' : ''}" hreflang="pt-BR">PT</a>
-          <a href="/cn" class="${locale === 'cn' ? 'active-lang' : ''}" hreflang="zh-CN">中文</a>
-        </span>
+        <a href="${pricingHref}">${escapeHtml(copy.navPricing)}</a>
       </nav>
+      <span class="lang-switch" aria-label="Language">
+        <a href="/" class="${locale === 'en' ? 'active-lang' : ''}" hreflang="en">EN</a>
+        <a href="/pt" class="${locale === 'pt' ? 'active-lang' : ''}" hreflang="pt-BR">PT</a>
+        <a href="/cn" class="${locale === 'cn' ? 'active-lang' : ''}" hreflang="zh-CN">中文</a>
+      </span>
+      <a class="nav-cta" href="#calculator">${escapeHtml(copy.ctaTry)}</a>
     </div>
   </header>
 
-  <main>
+  <main id="top">
     <section class="hero">
-      <div class="container hero-grid">
+      <div class="wrap hero-layout">
         <div class="hero-copy">
-          <span class="badge"><span class="dot"></span>${escapeHtml(copy.badge)}</span>
+          <span class="eyebrow">${escapeHtml(copy.badge)}</span>
           <h1>${escapeHtml(copy.heroTitle)}</h1>
-          <p class="lead">${escapeHtml(copy.heroLead)}</p>
+          <p>${escapeHtml(copy.heroLead)}</p>
           <div class="hero-actions">
-            <a href="${pricingHref}" class="btn btn-primary">${escapeHtml(copy.ctaPricing)} <span class="arrow" aria-hidden="true">→</span></a>
-            <a href="/sheets" class="btn btn-ghost">${escapeHtml(copy.ctaSheets)}</a>
+            <a class="button primary" href="#calculator">${escapeHtml(copy.ctaTry)} <span aria-hidden="true">↘</span></a>
+            <a class="button secondary" href="#api">${escapeHtml(copy.navApi)}</a>
           </div>
-          <a href="#calculator" class="jump-calc">↓ ${escapeHtml(copy.ctaTry)}</a>
-          <div class="ledger">${ledgerHtml}</div>
+          <div class="hero-proof" aria-label="Product facts">${proofChips}</div>
         </div>
 
-        <div class="card calc-card" id="calculator">
-          <div class="calc-head">
-            <h2>${escapeHtml(copy.calcTitle)}</h2>
-            <span class="live">Live</span>
-          </div>
-          <form id="demo-form" class="calc-form" data-affiliate-ref="${escapeHtml(safeRef)}" data-brand="${escapeHtml(safeBrand)}">
-            <div class="form-grid">
-              <div class="field">
-                <label for="fobUsd">${escapeHtml(copy.lblFob)}</label>
-                <input id="fobUsd" name="fobUsd" type="number" inputmode="decimal" step="0.01" min="0.01" value="${initialFob}" required />
-              </div>
-              <div class="field">
-                <label for="freightUsd">${escapeHtml(copy.lblFreight)}</label>
-                <input id="freightUsd" name="freightUsd" type="number" inputmode="decimal" step="0.01" min="0" value="${initialFreight}" required />
-              </div>
-              <div class="field">
-                <label for="retailPriceBrl">${escapeHtml(copy.lblPrice)}</label>
-                <input id="retailPriceBrl" name="retailPriceBrl" type="number" inputmode="decimal" step="0.01" min="0.01" value="${initialPrice}" required />
-              </div>
-              <div class="field field-channel">
-                <label for="channel">${escapeHtml(copy.lblChannel)}</label>
-                <select id="channel" name="channel">${channelOptions}</select>
-              </div>
-              <div class="field field-uf">
-                <label for="destinationUf">${escapeHtml(copy.lblUf)}</label>
-                <select id="destinationUf" name="destinationUf">${ufOptions}</select>
-              </div>
-              <div class="field field-regime">
-                <label for="regime">${escapeHtml(copy.lblRegime)}</label>
-                <select id="regime" name="regime">
-                  <option value="compare" selected>${escapeHtml(copy.optCompare)}</option>
-                  <option value="remessa_conforme">${escapeHtml(copy.optRts)}</option>
-                  <option value="formal_import">${escapeHtml(copy.optFormal)}</option>
-                </select>
-              </div>
+        <div class="hero-aside">
+          <section class="calculator" id="calculator" aria-labelledby="calc-title">
+            <div class="calc-top">
+              <div><h2 id="calc-title">${escapeHtml(copy.calcTitle)}</h2><p class="mono">${escapeHtml(copy.calcLead)}</p></div>
+              <span class="live-badge">Live</span>
             </div>
-            <div class="calc-actions">
-              <button type="submit" id="calc-submit" class="btn btn-primary">${escapeHtml(copy.btnCalc)}</button>
-              <button type="button" id="copy-share-btn" class="btn btn-ghost">${escapeHtml(copy.btnShare)}</button>
-              <span id="share-status" class="share-status" aria-live="polite"></span>
+            <div class="calc-grid">
+              <form class="calc-form" id="demo-form" data-affiliate-ref="${escapeHtml(safeRef)}" data-brand="${escapeHtml(safeBrand)}">
+                <fieldset>
+                  <legend>${escapeHtml(copy.calcTitle)}</legend>
+                  <div class="field-grid">
+                    <div class="field"><label for="fobUsd">${escapeHtml(copy.lblFob)}</label><input id="fobUsd" name="fobUsd" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" value="${initialFob}" required><span class="hint">${locale === 'cn' ? '不含头程运费的货值' : locale === 'pt' ? 'Mercadoria antes do frete' : 'Goods value before freight'}</span></div>
+                    <div class="field"><label for="freightUsd">${escapeHtml(copy.lblFreight)}</label><input id="freightUsd" name="freightUsd" type="number" min="0" max="500000" step="0.01" inputmode="decimal" value="${initialFreight}" required><span class="hint">${locale === 'cn' ? '本演示保险按 0 计算' : locale === 'pt' ? 'Seguro é 0 nesta demo' : 'Insurance is 0 in this demo'}</span></div>
+                    <div class="field"><label for="destinationUf">${escapeHtml(copy.lblUf)}</label><select id="destinationUf" name="destinationUf" required>${ufOptions}</select></div>
+                    <div class="field"><label for="channel">${escapeHtml(copy.lblChannel)}</label><select id="channel" name="channel" required>${channelOptions}</select></div>
+                    <div class="field"><label for="regime">${escapeHtml(copy.lblRegime)}</label><select id="regime" name="regime"><option value="compare" selected>${escapeHtml(copy.optCompare)}</option><option value="remessa_conforme">${escapeHtml(copy.optRts)}</option><option value="formal_import">${escapeHtml(copy.optFormal)}</option></select></div>
+                    <div class="field"><label for="retailPriceBrl">${escapeHtml(copy.lblPrice)}</label><input id="retailPriceBrl" name="retailPriceBrl" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" value="${initialPrice}" required><span class="hint">${locale === 'cn' ? '用于净利率和断层提醒' : locale === 'pt' ? 'Usado para margem e degraus' : 'Used for margin and fee-cliff checks'}</span></div>
+                  </div>
+                </fieldset>
+                <div class="calc-actions">
+                  <button class="button primary" type="submit" id="calc-submit">${escapeHtml(copy.btnCalc)}</button>
+                  <button class="button secondary" type="button" id="copy-share-btn">${escapeHtml(copy.btnShare)}</button>
+                  <span id="share-status" class="share-status" aria-live="polite"></span>
+                </div>
+                <div class="status" id="calc-error" role="alert"></div>
+                <div class="calc-note"><span class="mono">${escapeHtml(copy.rateNote)}</span><span>USD/BRL ${locale === 'pt' ? 'R$ 5,68' : 'R$ 5.68'} / USD</span></div>
+              </form>
+
+              <section class="calc-result calc-out" id="calc-results" aria-live="polite" aria-label="${escapeHtml(copy.resLandedLabel)}">
+                <div class="result-kicker"><strong>${escapeHtml(copy.resRegimeLabel)}</strong><span id="result-freshness">${escapeHtml(copy.calcLead)}</span></div>
+                <div class="result-lead">
+                  <div class="recommend"><small>${escapeHtml(copy.resRegimeLabel)}</small><strong id="res-regime">&mdash;</strong><p id="res-savings">${escapeHtml(copy.resSavingsPlaceholder)}</p></div>
+                  <div class="active-cost"><small>${escapeHtml(copy.resLandedLabel)}</small><strong id="res-landed-usd">&mdash;</strong><span id="res-landed-brl">FX: R$ 5.68 / USD</span></div>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric"><small>${escapeHtml(copy.resMarginLabel)}</small><strong id="res-margin">&mdash;</strong><span>${escapeHtml(copy.resProfitPlaceholder)}</span></div>
+                  <div class="metric"><small>${locale === 'cn' ? '净利润' : locale === 'pt' ? 'Lucro líquido' : 'Net profit'}</small><strong id="res-profit">&mdash;</strong><span>${escapeHtml(copy.resProfitPlaceholder)}</span></div>
+                  <div class="metric"><small>${escapeHtml(copy.resBreakEvenLabel)}</small><strong id="res-breakeven">&mdash;</strong><span id="res-fees">${escapeHtml(copy.resFeesPlaceholder)}</span></div>
+                </div>
+                <div class="compare" aria-label="${escapeHtml(copy.resCompareLabel)}">
+                  <div class="compare-head"><span>${escapeHtml(copy.thRegime)}</span><span>${escapeHtml(copy.thTotalTaxes)}</span><span>${escapeHtml(copy.thLanded)}</span></div>
+                  <div id="res-compare"></div>
+                  <div class="legend"><span><i class="seg-goods"></i>${escapeHtml(copy.script.goodsLegend)}</span><span><i class="seg-tax"></i>${escapeHtml(copy.script.taxLegend)}</span></div>
+                </div>
+                <div id="res-warnings"></div>
+                <details class="breakdown">
+                  <summary>${escapeHtml(copy.resBreakdown)}</summary>
+                  <div class="table-scroll"><table class="regime-table" aria-label="${escapeHtml(copy.resBreakdown)}"><thead><tr><th>${escapeHtml(copy.thRegime)}</th><th class="num">II</th><th class="num">ICMS</th><th class="num">${escapeHtml(copy.thTotalTaxes)}</th><th class="num">${escapeHtml(copy.thLanded)}</th></tr></thead><tbody id="res-table-body"><tr><td colspan="5">${escapeHtml(copy.script.calculating)}</td></tr></tbody></table></div>
+                </details>
+              </section>
             </div>
-            <div id="calc-error" class="error-msg" role="alert"></div>
-            <p class="calc-note"><span class="mono">${escapeHtml(copy.calcLead)}</span> · ${escapeHtml(copy.rateNote)} · ${escapeHtml(copy.fxNote)}</p>
-          </form>
-
-          <div class="calc-out" id="calc-results" aria-live="polite">
-            <div class="out-top">
-              <div>
-                <div class="out-label">${escapeHtml(copy.resLandedLabel)}</div>
-                <div class="out-big num" id="res-landed-usd">&mdash;</div>
-                <div class="out-sub num" id="res-landed-brl">FX: R$ 5.50 / USD</div>
-              </div>
-              <div class="regime-box">
-                <div class="out-label">${escapeHtml(copy.resRegimeLabel)}</div>
-                <div class="regime-value" id="res-regime">&mdash;</div>
-                <div class="out-sub" id="res-savings">${escapeHtml(copy.resSavingsPlaceholder)}</div>
-              </div>
-            </div>
-
-            <div class="compare" aria-label="${escapeHtml(copy.resCompareLabel)}">
-              <div class="out-label">${escapeHtml(copy.resCompareLabel)}</div>
-              <div id="res-compare"></div>
-              <div class="legend"><span><i class="seg-goods"></i>${escapeHtml(copy.script.goodsLegend)}</span><span><i class="seg-tax"></i>${escapeHtml(copy.script.taxLegend)}</span></div>
-            </div>
-
-            <div class="out-metrics">
-              <div class="metric">
-                <div class="out-label">${escapeHtml(copy.resMarginLabel)}</div>
-                <div class="metric-value" id="res-margin">&mdash;</div>
-                <div class="metric-sub" id="res-profit">${escapeHtml(copy.resProfitPlaceholder)}</div>
-              </div>
-              <div class="metric">
-                <div class="out-label">${escapeHtml(copy.resBreakEvenLabel)}</div>
-                <div class="metric-value" id="res-breakeven">&mdash;</div>
-                <div class="metric-sub" id="res-fees">${escapeHtml(copy.resFeesPlaceholder)}</div>
-              </div>
-            </div>
-
-            <div id="res-warnings"></div>
-
-            <details class="breakdown">
-              <summary>${escapeHtml(copy.resBreakdown)}</summary>
-              <div class="table-scroll">
-                <table class="regime-table" aria-label="Tax regime breakdown">
-                  <thead>
-                    <tr>
-                      <th>${escapeHtml(copy.thRegime)}</th>
-                      <th class="num">II</th>
-                      <th class="num">ICMS</th>
-                      <th class="num">${escapeHtml(copy.thTotalTaxes)}</th>
-                      <th class="num">${escapeHtml(copy.thLanded)}</th>
-                    </tr>
-                  </thead>
-                  <tbody id="res-table-body">
-                    <tr><td colspan="5">${escapeHtml(copy.script.calculating)}</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          </div>
+          </section>
         </div>
       </div>
     </section>
 
-    <section class="section cliffs" id="fee-cliffs">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">${escapeHtml(copy.cliffEyebrow)}</span>
-          <h2>${escapeHtml(copy.cliffTitle)}</h2>
-          <p>${escapeHtml(copy.cliffLead)}</p>
-        </div>
-        <div class="ladder">
-          <div class="ladder-head" aria-hidden="true"><span class="spacer-name"></span><div class="track-scale">${scaleTicks}</div><span class="spacer-note"></span></div>${ladderRows}
+    <section class="signal-strip" aria-label="Coverage"><div class="wrap signal-grid">${signals}</div></section>
+
+    <section class="section" id="workflow">
+      <div class="wrap">
+        <div class="section-heading"><span class="eyebrow">${escapeHtml(copy.surfacesEyebrow)}</span><h2>${escapeHtml(copy.surfacesTitle)}</h2><p>${escapeHtml(copy.cliffLead)}</p></div>
+        <div class="steps">
+          <article class="step"><span class="step-num">01</span><h3>${escapeHtml(workflowOne?.title ?? '')}</h3><p>${escapeHtml(workflowOne?.desc ?? '')}</p></article>
+          <article class="step"><span class="step-num">02</span><h3>${escapeHtml(workflowTwo?.title ?? '')}</h3><p>${escapeHtml(workflowTwo?.desc ?? '')}</p></article>
+          <article class="step"><span class="step-num">03</span><h3>${escapeHtml(workflowThree?.title ?? '')}</h3><p>${escapeHtml(workflowThree?.desc ?? '')}</p></article>
         </div>
       </div>
     </section>
 
     <section class="section" id="surfaces">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">${escapeHtml(copy.surfacesEyebrow)}</span>
-          <h2>${escapeHtml(copy.surfacesTitle)}</h2>
-        </div>
-        <div class="surface-grid">${surfaceCards}
-        </div>
+      <div class="wrap">
+        <div class="section-heading"><span class="eyebrow">${escapeHtml(copy.surfacesEyebrow)}</span><h2>${escapeHtml(copy.surfacesTitle)}</h2></div>
+        <div class="surface-grid">${surfaceCards}</div>
       </div>
     </section>
 
-    ${rmbSection}
-
-    <section id="pricing" class="section">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">${escapeHtml(copy.pricingEyebrow)}</span>
-          <h2>${escapeHtml(copy.pricingTitle)}</h2>
-          <p>${escapeHtml(copy.pricingLead)}</p>
-        </div>
-        <div class="pricing-grid">${pricingCards}
-        </div>
-        <p class="pricing-foot"><a href="${PARTNERS_URL}" target="_blank" rel="noopener">${escapeHtml(copy.partnerProgram)} <span aria-hidden="true">→</span></a></p>
-      </div>
-    </section>
-
-    <section id="quickstart" class="section quick">
-      <div class="container quick-grid">
-        <div class="section-head">
-          <span class="eyebrow">${escapeHtml(copy.quickEyebrow)}</span>
-          <h2>${escapeHtml(copy.quickTitle)}</h2>
-          <p>${escapeHtml(copy.quickLead)}</p>
-          <ul class="quick-points" style="margin-top: 24px;">
-            <li><code>POST /v1/landed-cost</code> — REST</li>
-            <li><code>POST /mcp</code> — <code>calculate_brazil_landed_cost</code>, <code>get_brazil_trade_intel</code></li>
-            <li><a href="/openapi.json" style="color: var(--yellow);">/openapi.json</a> · <a href="/llms.txt" style="color: var(--yellow);">/llms.txt</a></li>
+    <section class="integration" id="api">
+      <div class="wrap integration-grid">
+        <span id="quickstart" class="anchor-target" aria-hidden="true"></span>
+        <div>
+          <div class="section-heading"><span class="eyebrow">${escapeHtml(copy.quickEyebrow)}</span><h2>${escapeHtml(copy.quickTitle)}</h2><p>${escapeHtml(copy.quickLead)}</p></div>
+          <ul class="integration-list">
+            <li><code>POST /v1/demo/landed-cost</code><span>${escapeHtml(copy.calcLead)}</span></li>
+            <li><code>POST /v1/landed-cost</code><span>REST with x-api-key or Bearer</span></li>
+            <li><code>POST /mcp</code><span>Streamable JSON-RPC 2.0</span></li>
+            <li><span class="integration-code"><code>POST /v1/checkout</code><span aria-hidden="true"> · </span><code>POST /v1/cn/checkout</code></span><span>USD and RMB checkout</span></li>
+            <li><code>POST /v1/cn/claim</code><span>Idempotent RMB key claim</span></li>
           </ul>
         </div>
         <div>
-          <div class="tabs" role="tablist">
-            <button type="button" class="tab active" data-tab="curl" role="tab" aria-selected="true">REST (curl)</button>
-            <button type="button" class="tab" data-tab="mcp" role="tab" aria-selected="false">MCP (JSON-RPC 2.0)</button>
+          <div class="tabs" role="tablist" aria-label="Integration examples">
+            <button class="tab" type="button" role="tab" data-tab="curl" aria-selected="true">REST / curl</button>
+            <button class="tab" type="button" role="tab" data-tab="mcp" aria-selected="false">MCP / JSON-RPC</button>
+            <button class="tab" type="button" role="tab" data-tab="sheets" aria-selected="false">Sheets / Feishu</button>
           </div>
-          <pre id="code-curl" class="code"><code>curl -sS -X POST https://br.acity.me/v1/landed-cost \\
+          <div class="code-panel" id="code-curl"><div class="code-toolbar"><span>POST https://br.acity.me/v1/landed-cost</span><button type="button" data-copy-code="curl">Copy code</button></div><pre><code>curl -sS -X POST https://br.acity.me/v1/landed-cost \\
   -H "content-type: application/json" \\
-  -H "x-api-key: bti_live_your_key_here" \\
+  -H "x-api-key: $BTI_API_KEY" \\
   -d '{
     "fobUsd": ${initialFob},
     "freightUsd": ${initialFreight},
@@ -1188,64 +1210,63 @@ export function renderLocalizedLandingHtml(
     "regime": "compare",
     "channel": "${initialChannel}",
     "retailPriceBrl": ${initialPrice}
-  }'</code></pre>
-          <pre id="code-mcp" class="code hidden"><code>curl -sS -X POST https://br.acity.me/mcp \\
+  }'</code></pre></div>
+          <div class="code-panel" id="code-mcp" hidden><div class="code-toolbar"><span>POST https://br.acity.me/mcp</span><button type="button" data-copy-code="mcp">Copy code</button></div><pre><code>curl -sS -X POST https://br.acity.me/mcp \\
   -H "content-type: application/json" \\
-  -H "x-api-key: bti_live_your_key_here" \\
+  -H "x-api-key: $BTI_API_KEY" \\
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
     "method": "tools/call",
-    "params": {
-      "name": "calculate_brazil_landed_cost",
-      "arguments": {
-        "fobUsd": ${initialFob},
-        "freightUsd": ${initialFreight},
-        "destinationUf": "${initialUf}",
-        "channel": "${initialChannel}",
-        "retailPriceBrl": ${initialPrice}
-      }
-    }
-  }'</code></pre>
+    "params": { "name": "calculate_brazil_landed_cost", "arguments": { "fobUsd": ${initialFob}, "freightUsd": ${initialFreight}, "destinationUf": "${initialUf}", "channel": "${initialChannel}", "retailPriceBrl": ${initialPrice} } }
+  }'</code></pre></div>
+          <div class="code-panel" id="code-sheets" hidden><div class="code-toolbar"><span>GET /sheets</span><button type="button" data-copy-code="sheets">Copy code</button></div><pre><code>1. Open https://br.acity.me/sheets
+2. Add the Apps Script once
+3. Use =BR_LANDED_COST(${initialFob}, ${initialFreight}, "${initialUf}", "${initialChannel}", ${initialPrice})</code></pre></div>
         </div>
       </div>
     </section>
 
-    <section class="section closing">
-      <div class="container">
-        <h2 class="display">${escapeHtml(copy.closingTitle)}</h2>
-        <p>${escapeHtml(copy.closingLead)}</p>
-        <div class="hero-actions">
-          <a href="/sheets" class="btn btn-accent">${escapeHtml(copy.ctaSheets)}</a>
-          <a href="${pricingHref}" class="btn btn-primary">${escapeHtml(copy.ctaPricing)} <span class="arrow" aria-hidden="true">→</span></a>
+    <section class="section" id="marketplaces">
+      <div class="wrap">
+        <span id="fee-cliffs" class="anchor-target" aria-hidden="true"></span>
+        <div class="section-heading"><span class="eyebrow">${escapeHtml(copy.cliffEyebrow)}</span><h2>${escapeHtml(copy.cliffTitle)}</h2><p>${escapeHtml(copy.cliffLead)}</p></div>
+        <div class="market-grid">
+          <article class="market-card"><span class="market-icon">SH</span><h3>Shopee Brasil</h3><p>${escapeHtml(copy.cliffNotes.shopee_br)}</p><small>R$80 · R$100 · R$200</small></article>
+          <article class="market-card"><span class="market-icon">ML</span><h3>Mercado Livre</h3><p>${escapeHtml(copy.cliffNotes.mercadolivre)}</p><small>R$79 free-shipping cliff</small></article>
+          <article class="market-card"><span class="market-icon">TK</span><h3>TikTok Shop BR</h3><p>${escapeHtml(copy.cliffNotes.tiktok_shop_br)}</p><small>R$50 tier boundary</small></article>
+          <article class="market-card"><span class="market-icon">AM</span><h3>Amazon Brasil</h3><p>${escapeHtml(copy.cliffNotes.amazon_br)}</p><small>R$79 fulfillment cliff</small></article>
+        </div>
+        <div class="cliff-ladder">
+          <div class="ladder-heading"><h3>${escapeHtml(copy.cliffEyebrow)}</h3><span class="mono">${escapeHtml(copy.lblPrice)}</span></div>
+          <div class="ladder-head" aria-hidden="true"><span></span><div class="track-scale">${scaleTicks}</div><span></span></div>
+          <div class="ladder">${ladderRows}</div>
         </div>
       </div>
     </section>
+
+    ${rmbSection}
+
+    <section class="pricing" id="pricing">
+      <div class="wrap">
+        <div class="section-heading"><span class="eyebrow">${escapeHtml(copy.pricingEyebrow)}</span><h2>${escapeHtml(copy.pricingTitle)}</h2><p>${escapeHtml(copy.pricingLead)}</p></div>
+        <div class="pricing-grid">${pricingCards}</div>
+        <p class="pricing-foot"><a href="${PARTNERS_URL}" target="_blank" rel="noopener">${escapeHtml(copy.partnerProgram)} <span aria-hidden="true">→</span></a></p>
+      </div>
+    </section>
+
+    <section class="section closing"><div class="wrap"><h2 class="display">${escapeHtml(copy.closingTitle)}</h2><p>${escapeHtml(copy.closingLead)}</p><div class="hero-actions"><a class="button secondary" href="/sheets">${escapeHtml(copy.ctaSheets)}</a><a class="button primary" href="${pricingHref}">${escapeHtml(copy.ctaPricing)} <span aria-hidden="true">→</span></a></div></div></section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div class="footer-brand">
-          <a href="${homeHref}" class="brand">${BRAND_MARK_SVG}<span>Brazil Trade Intel</span></a>
-          <p>${escapeHtml(copy.footerTagline)}</p>
-        </div>
+  <footer class="footer">
+    <div class="wrap">
+      <div class="footer-top">
+        <div><a class="brand" href="${homeHref}">${BRAND_MARK_SVG}<span class="brand-copy">Brazil Trade Intel<small>developer API + MCP server</small></span></a><p>${escapeHtml(copy.footerTagline)}</p></div>
         <nav class="footer-links" aria-label="Footer">
-          <a href="/sheets">/sheets</a>
-          <a href="/pt">/pt</a>
-          <a href="/cn">/cn</a>
-          <a href="/pt/calculadora-remessa-conforme-2026">Remessa Conforme 2026</a>
-          <a href="/cn/remessa-conforme-50-usd">50 美元新税法</a>
-          <a href="/pt/icms/sp">ICMS SP (27 UFs)</a>
-          <a href="${APIFY_URL}" target="_blank" rel="noopener">Apify PPE</a>
-          <a href="${PARTNERS_URL}" target="_blank" rel="noopener">Partners (25%)</a>
-          <a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub</a>
-          <a href="/llms.txt">/llms.txt</a>
-          <a href="/openapi.json">/openapi.json</a>
-          <a href="/v1/healthz">/v1/healthz</a>
+          <a href="/sheets">/sheets</a><a href="/pt">/pt</a><a href="/cn">/cn</a><a href="/pt/calculadora-remessa-conforme-2026">Remessa Conforme 2026</a><a href="/cn/remessa-conforme-50-usd">50 美元新税法</a><a href="/pt/icms/sp">ICMS SP (27 UFs)</a><a href="${APIFY_URL}" target="_blank" rel="noopener">Apify PPE</a><a href="${PARTNERS_URL}" target="_blank" rel="noopener">Partners (25%)</a><a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub</a><a href="/llms.txt">/llms.txt</a><a href="/openapi.json">/openapi.json</a><a href="/v1/healthz">/v1/healthz</a>
         </nav>
       </div>
-      <p class="compliance">${escapeHtml(copy.compliance)}</p>
+      <p class="disclaimer">${escapeHtml(copy.compliance)}</p>
     </div>
   </footer>
 
@@ -1278,8 +1299,17 @@ export function renderLocalizedLandingHtml(
             t.classList.toggle('active', active);
             t.setAttribute('aria-selected', String(active));
           });
-          $('code-curl').classList.toggle('hidden', target !== 'curl');
-          $('code-mcp').classList.toggle('hidden', target !== 'mcp');
+          document.querySelectorAll('.code-panel').forEach(function (panel) {
+            panel.hidden = panel.id !== 'code-' + target;
+          });
+        });
+      });
+
+      document.querySelectorAll('[data-copy-code]').forEach(function (button) {
+        button.addEventListener('click', async function () {
+          var panel = $('code-' + button.getAttribute('data-copy-code'));
+          var value = panel ? panel.textContent : '';
+          try { await navigator.clipboard.writeText(value); button.textContent = 'Copied'; setTimeout(function () { button.textContent = 'Copy code'; }, 1200); } catch (e) { button.textContent = 'Copy code'; }
         });
       });
 
@@ -1302,22 +1332,12 @@ export function renderLocalizedLandingHtml(
       }
 
       function barRow(name, result, maxLanded, isBest, isAlt) {
-        var row = el('div', 'bar-row' + (isAlt ? ' alt' : '') + (isBest ? ' best' : '') + (result ? '' : ' muted'));
-        var label = el('div', 'bar-name', (isBest ? '✓ ' : '') + name);
+        var row = el('div', 'compare-row' + (isBest ? ' recommended' : '') + (isAlt ? ' alt' : ''));
+        var label = el('strong', '', (isBest ? '✓ ' : '') + name);
         if (isBest) label.title = T.best;
         row.appendChild(label);
-        var track = el('div', 'bar-track');
-        if (result) {
-          var fill = el('div', 'bar-fill');
-          fill.style.width = Math.max(4, (result.landedCostUsd / maxLanded) * 100).toFixed(1) + '%';
-          var goodsShare = Math.min(100, (result.customsValueUsd / result.landedCostUsd) * 100);
-          var goods = el('span', 'seg-goods'); goods.style.width = goodsShare.toFixed(1) + '%';
-          var tax = el('span', 'seg-tax'); tax.style.width = (100 - goodsShare).toFixed(1) + '%';
-          fill.appendChild(goods); fill.appendChild(tax);
-          track.appendChild(fill);
-        }
-        row.appendChild(track);
-        row.appendChild(el('div', 'bar-val', result ? fmtUsd(result.landedCostUsd) : T.ineligible));
+        row.appendChild(el('span', 'num', result ? fmtUsd(result.totalTaxesUsd) : T.ineligible));
+        row.appendChild(el('span', 'num', result ? fmtUsd(result.landedCostUsd) : '—'));
         return row;
       }
 
@@ -1350,14 +1370,8 @@ export function renderLocalizedLandingHtml(
         var shareUrl = buildShareUrl();
         var statusEl = $('share-status');
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(shareUrl).then(function () {
-            statusEl.textContent = T.shareCopied;
-          }).catch(function () {
-            statusEl.textContent = shareUrl;
-          });
-        } else {
-          statusEl.textContent = shareUrl;
-        }
+          navigator.clipboard.writeText(shareUrl).then(function () { statusEl.textContent = T.shareCopied; }).catch(function () { statusEl.textContent = shareUrl; });
+        } else statusEl.textContent = shareUrl;
       });
 
       var out = $('calc-results');
@@ -1375,7 +1389,6 @@ export function renderLocalizedLandingHtml(
         errEl.textContent = '';
         btn.disabled = true;
         out.classList.add('is-loading');
-
         var payload = {
           fobUsd: Number($('fobUsd').value),
           freightUsd: Number($('freightUsd').value),
@@ -1386,11 +1399,7 @@ export function renderLocalizedLandingHtml(
         };
 
         try {
-          var res = await fetch('/v1/demo/landed-cost', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
+          var res = await fetch('/v1/demo/landed-cost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
           var data = await res.json();
           if (!res.ok) {
             errEl.textContent = (res.status === 429 && data.error === 'demo_daily_limit_reached')
@@ -1398,17 +1407,12 @@ export function renderLocalizedLandingHtml(
               : (res.status === 429 ? T.rateLimited : (data.message || data.error || fill(T.requestFailed, { status: res.status })));
             return;
           }
-
           var lc = data.landedCost;
           var mp = lc.marketplaces && lc.marketplaces[0] ? lc.marketplaces[0] : null;
           var isRts = lc.recommendedRegime === 'remessa_conforme' && !!(lc.remessaConforme && lc.remessaConforme.eligible);
-          var activeIcms = isRts
-            ? lc.remessaConforme.icmsRatePct
-            : (lc.formalImport ? lc.formalImport.icmsRatePct : lc.stateReference.internalIcmsPct);
+          var activeIcms = isRts ? lc.remessaConforme.icmsRatePct : (lc.formalImport ? lc.formalImport.icmsRatePct : lc.stateReference.internalIcmsPct);
           $('res-regime').textContent = isRts ? T.rtsName : T.formalName;
-          $('res-savings').textContent = typeof lc.savingsUsd === 'number'
-            ? fill(T.saves, { x: fmtUsd(lc.savingsUsd) })
-            : fill(isRts ? T.rtsIcmsNote : T.formalIcmsNote, { uf: lc.destinationUf, pct: activeIcms });
+          $('res-savings').textContent = typeof lc.savingsUsd === 'number' ? fill(T.saves, { x: fmtUsd(lc.savingsUsd) }) : fill(isRts ? T.rtsIcmsNote : T.formalIcmsNote, { uf: lc.destinationUf, pct: activeIcms });
           $('res-landed-usd').textContent = fmtUsd(lc.activeLandedCostUsd);
           $('res-landed-brl').textContent = fmtBrl(lc.activeLandedCostBrl) + ' · FX ' + lc.usdBrlRate.toFixed(2);
 
@@ -1420,9 +1424,7 @@ export function renderLocalizedLandingHtml(
             $('res-profit').textContent = T.net + ' ' + fmtBrl(mp.netProfitBrl) + ' / ' + fmtUsd(mp.netProfitUsd);
             $('res-breakeven').textContent = fmtBrl(mp.breakEvenRetailPriceBrl);
             var feeText = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
-            if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) {
-              feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
-            }
+            if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
             $('res-fees').textContent = feeText;
           }
 
@@ -1438,29 +1440,20 @@ export function renderLocalizedLandingHtml(
           tbody.textContent = '';
           if (lc.remessaConforme) {
             var r = lc.remessaConforme;
-            if (r.eligible) {
-              setRow(tbody, T.rtsName, fmtUsd(r.iiUsd), fmtUsd(r.icmsUsd) + ' (' + r.icmsRatePct + '%)', fmtUsd(r.totalTaxesUsd), fmtUsd(r.landedCostUsd));
-            } else {
-              setRow(tbody, T.rtsName, T.ineligible, T.rtsCap, '—', '—');
-            }
+            if (r.eligible) setRow(tbody, T.rtsName, fmtUsd(r.iiUsd), fmtUsd(r.icmsUsd) + ' (' + r.icmsRatePct + '%)', fmtUsd(r.totalTaxesUsd), fmtUsd(r.landedCostUsd));
+            else setRow(tbody, T.rtsName, T.ineligible, T.rtsCap, '—', '—');
           }
-          if (formal) {
-            setRow(tbody, T.formalName, fmtUsd(formal.iiUsd), fmtUsd(formal.icmsUsd) + ' (' + formal.icmsRatePct + '%)', fmtUsd(formal.totalTaxesUsd), fmtUsd(formal.landedCostUsd));
-          }
+          if (formal) setRow(tbody, T.formalName, fmtUsd(formal.iiUsd), fmtUsd(formal.icmsUsd) + ' (' + formal.icmsRatePct + '%)', fmtUsd(formal.totalTaxesUsd), fmtUsd(formal.landedCostUsd));
 
           var warnContainer = $('res-warnings');
           warnContainer.textContent = '';
           var warnings = (mp && Array.isArray(mp.cliffWarnings)) ? mp.cliffWarnings : [];
           warnings.forEach(function (w) { warnContainer.appendChild(el('div', 'warning-box', w.message)); });
           if (mp && warnings.length === 0) warnContainer.appendChild(el('div', 'ok-box', T.noCliff));
-
           updateLadder(payload.channel, payload.retailPriceBrl);
           hasResult = true;
           out.classList.remove('is-stale');
-          if ($('share-status').classList.contains('stale-hint')) {
-            $('share-status').textContent = '';
-            $('share-status').className = 'share-status';
-          }
+          if ($('share-status').classList.contains('stale-hint')) { $('share-status').textContent = ''; $('share-status').className = 'share-status'; }
         } catch (e) {
           errEl.textContent = T.networkError;
         } finally {
@@ -1469,10 +1462,7 @@ export function renderLocalizedLandingHtml(
         }
       }
 
-      form.addEventListener('submit', function (ev) {
-        ev.preventDefault();
-        runDemoCalculation();
-      });
+      form.addEventListener('submit', function (ev) { ev.preventDefault(); runDemoCalculation(); });
 
       document.querySelectorAll('.checkout-form').forEach(function (checkoutForm) {
         checkoutForm.addEventListener('submit', async function (ev) {
@@ -1486,25 +1476,11 @@ export function renderLocalizedLandingHtml(
           try {
             var checkoutPayload = { planCode: planCode, email: emailInput.value.trim() };
             if (affiliateRef) checkoutPayload.ref = affiliateRef;
-            var res = await fetch('/v1/checkout', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(checkoutPayload)
-            });
+            var res = await fetch('/v1/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(checkoutPayload) });
             var data = await res.json();
-            if (!res.ok) {
-              statusEl.textContent = data.message || data.error || fill(T.checkoutUnavailable, { status: res.status });
-              return;
-            }
-            if (data.checkoutUrl) {
-              statusEl.textContent = fill(T.checkoutRedirect, { mode: data.mode });
-              window.location.href = data.checkoutUrl;
-            }
-          } catch (e) {
-            statusEl.textContent = T.checkoutNetwork;
-          } finally {
-            btn.disabled = false;
-          }
+            if (!res.ok) { statusEl.textContent = data.message || data.error || fill(T.checkoutUnavailable, { status: res.status }); return; }
+            if (data.checkoutUrl) { statusEl.textContent = fill(T.checkoutRedirect, { mode: data.mode }); window.location.href = data.checkoutUrl; }
+          } catch (e) { statusEl.textContent = T.checkoutNetwork; } finally { btn.disabled = false; }
         });
       });
 
@@ -1518,25 +1494,11 @@ export function renderLocalizedLandingHtml(
           statusEl.textContent = '正在创建面包多微信/支付宝订单…';
           btn.disabled = true;
           try {
-            var res = await fetch('/v1/cn/checkout', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ sku: sku, email: emailInput.value.trim() })
-            });
+            var res = await fetch('/v1/cn/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sku: sku, email: emailInput.value.trim() }) });
             var data = await res.json();
-            if (!res.ok) {
-              statusEl.textContent = data.message || data.error || '暂时无法创建订单（HTTP ' + res.status + '）';
-              return;
-            }
-            if (data.checkoutUrl) {
-              statusEl.textContent = '正在跳转面包多微信/支付宝收银台…';
-              window.location.href = data.checkoutUrl;
-            }
-          } catch (e) {
-            statusEl.textContent = '网络异常，请稍后重试。';
-          } finally {
-            btn.disabled = false;
-          }
+            if (!res.ok) { statusEl.textContent = data.message || data.error || '暂时无法创建订单（HTTP ' + res.status + '）'; return; }
+            if (data.checkoutUrl) { statusEl.textContent = '正在跳转面包多微信/支付宝收银台…'; window.location.href = data.checkoutUrl; }
+          } catch (e) { statusEl.textContent = '网络异常，请稍后重试。'; } finally { btn.disabled = false; }
         });
       });
 
@@ -1551,24 +1513,11 @@ export function renderLocalizedLandingHtml(
           statusEl.textContent = '正在向面包多核验订单…';
           btn.disabled = true;
           try {
-            var res = await fetch('/v1/cn/claim', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ orderId: orderId, email: email })
-            });
+            var res = await fetch('/v1/cn/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: orderId, email: email }) });
             var data = await res.json();
-            if (!res.ok) {
-              statusEl.textContent = data.message || data.error || '核验失败（HTTP ' + res.status + '）';
-              return;
-            }
-            statusEl.textContent = data.idempotent
-              ? '该订单已发卡，剩余额度 ' + data.creditsRemaining + ' 次（请查收邮箱）。'
-              : '核验成功！API Key（' + (data.keyPrefix || '') + '…）已发送至您的邮箱，当前额度 ' + data.creditsRemaining + ' 次。';
-          } catch (e) {
-            statusEl.textContent = '网络异常，请稍后重试。';
-          } finally {
-            btn.disabled = false;
-          }
+            if (!res.ok) { statusEl.textContent = data.message || data.error || '核验失败（HTTP ' + res.status + '）'; return; }
+            statusEl.textContent = data.idempotent ? '该订单已发卡，剩余额度 ' + data.creditsRemaining + ' 次（请查收邮箱）。' : '核验成功！API Key（' + (data.keyPrefix || '') + '…）已发送至您的邮箱，当前额度 ' + data.creditsRemaining + ' 次。';
+          } catch (e) { statusEl.textContent = '网络异常，请稍后重试。'; } finally { btn.disabled = false; }
         });
       }
 
@@ -1578,7 +1527,6 @@ export function renderLocalizedLandingHtml(
 </body>
 </html>`;
 }
-
 export function renderLlmsTxt(baseUrl = 'https://br.acity.me'): string {
   const origin = baseUrl.replace(/\/+$/, '');
   return `# Brazil Trade Intel
