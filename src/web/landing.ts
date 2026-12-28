@@ -287,7 +287,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     trust: [
       { kpi: '27', title: 'UFs cobertas', desc: 'ICMS modal 2026, alíquota RTS (PA 19%), interestadual e DIFAL.' },
       { kpi: '4', title: 'Marketplaces BR', desc: 'Degraus Shopee R$80/100/200, Mercado Livre e Amazon R$79, TikTok R$50.' },
-      { kpi: '50', title: 'SKUs grátis/mês', desc: 'Fórmula no Google Sheets e Feishu, sem cartão.' },
+      { kpi: '10', title: 'SKUs grátis/mês', desc: 'Fórmula no Google Sheets e Feishu, sem cartão.' },
       { kpi: '0', title: 'Dados pessoais', desc: 'Chaves e e-mails guardados só como hash SHA-256.' },
     ],
     calcTitle: 'Diagnóstico de custo landed',
@@ -331,7 +331,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     surfacesEyebrow: 'Onde você precifica',
     surfacesTitle: 'Use na planilha, no backend ou no seu agente de IA.',
     surfaces: [
-      { tag: 'Grátis', title: 'Google Sheets & Feishu', desc: 'Cole um Apps Script e digite =BR_LANDED_COST() em qualquer célula. 50 SKUs grátis por mês, sem cartão.', cta: 'Pegar a fórmula grátis', href: '/sheets' },
+      { tag: 'Grátis', title: 'Google Sheets & Feishu', desc: 'Cole um Apps Script e digite =BR_LANDED_COST() em qualquer célula. 10 SKUs grátis por mês, sem cartão.', cta: 'Pegar a fórmula grátis', href: '/sheets' },
       { tag: 'REST · MCP', title: 'API & servidor MCP', desc: 'POST /v1/landed-cost no seu ERP ou chame calculate_brazil_landed_cost em qualquer cliente MCP.', cta: 'Ver a integração', href: '#quickstart' },
       { tag: 'PPE', title: 'Apify Store & MCP Registry', desc: 'Pague por evento na Apify (US$0,004 por chamada) ou instale io.github.jimmer-code/brazil-trade-intel pelo Official MCP Registry.', cta: 'Abrir na Apify', href: APIFY_URL, external: true },
     ],
@@ -395,7 +395,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     trust: [
       { kpi: '27', title: '州全覆盖', desc: '2026 最新 ICMS、直邮税率（PA 19%）与 DIFAL。' },
       { kpi: '4', title: '大平台断层预警', desc: 'Shopee R$80/100/200、美客多与亚马逊 R$79、TikTok R$50。' },
-      { kpi: '50', title: '次/月免费', desc: 'Google Sheets 与飞书多维表格零代码接入。' },
+      { kpi: '10', title: '次/月免费', desc: 'Google Sheets 与飞书多维表格零代码接入。' },
       { kpi: '¥', title: '人民币付款', desc: '面包多Pay 支付宝 / 微信，¥139 永久包 / ¥349 月卡。' },
     ],
     calcTitle: '巴西到手价与毛利诊断',
