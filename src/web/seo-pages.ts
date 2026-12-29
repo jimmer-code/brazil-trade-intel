@@ -384,7 +384,7 @@ const SCENARIO_SPECS: readonly SeoPageSpec[] = [
       },
       {
         q: '怎样批量测算发往不同州的利润差异？',
-        a: '可以使用免费 Google Sheets / 飞书模板（每月 50 次），或通过 API / MCP 直接传入 27 个州的 UF 代码批量运算。',
+        a: '可以使用免费 Google Sheets / 飞书模板（每月 10 次），或通过 API / MCP 直接传入 27 个州的 UF 代码批量运算。',
       },
     ],
     relatedPaths: [
@@ -749,7 +749,7 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     formalName: 'Importação Formal',
     saves: 'Economiza {x} vs. alternativa',
     ctaSheetsTitle: 'Calcular 500 SKUs em lote',
-    ctaSheetsDesc: 'Use =BR_LANDED_COST() no Google Sheets ou Feishu. 50 SKUs grátis/mês.',
+    ctaSheetsDesc: 'Use =BR_LANDED_COST() no Google Sheets ou Feishu. 10 SKUs grátis/mês.',
     ctaSheetsBtn: 'Abrir /sheets',
     ctaApiTitle: 'Conectar API / ERP / IA',
     ctaApiDesc: 'PTAX BCB ao vivo, CEP, Comex Stat, ANVISA e servidor MCP em JSON-RPC.',
@@ -820,7 +820,7 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     formalName: '正式进口',
     saves: '比另一方案省 {x}',
     ctaSheetsTitle: '批量算 500 个 SKU',
-    ctaSheetsDesc: 'Google Sheets / 飞书输入 =BR_LANDED_COST()，每月 50 次免费。',
+    ctaSheetsDesc: 'Google Sheets / 飞书输入 =BR_LANDED_COST()，每月 10 次免费。',
     ctaSheetsBtn: '领取 /sheets 模板',
     ctaApiTitle: '接入 API / ERP / AI',
     ctaApiDesc: '实时 PTAX 汇率、CEP、Comex Stat 与 MCP，支持人民币支付。',
@@ -891,7 +891,7 @@ const UI_STRINGS: Record<SeoLocale, UiStrings> = {
     formalName: 'Formal Import',
     saves: 'Saves {x} vs. alternative',
     ctaSheetsTitle: 'Bulk-price 500 SKUs',
-    ctaSheetsDesc: 'Drop =BR_LANDED_COST() into Google Sheets or Feishu. 50 free/mo.',
+    ctaSheetsDesc: 'Drop =BR_LANDED_COST() into Google Sheets or Feishu. 10 free/mo.',
     ctaSheetsBtn: 'Open /sheets',
     ctaApiTitle: 'API, ERP & AI Agent key',
     ctaApiDesc: 'Live BCB PTAX FX, CEP routing, Comex Stat, ANVISA & MCP endpoint.',
@@ -1457,7 +1457,7 @@ export function renderSeoPageHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f5f1e8" />
+  <meta name="theme-color" content="#f4f6f1" />
   <title>${escapeHtml(spec.title)}</title>
   <meta name="description" content="${escapeHtml(spec.metaDescription)}" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
