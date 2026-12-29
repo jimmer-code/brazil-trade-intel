@@ -349,14 +349,16 @@ function sanitizeDemoInput(
 
 const LANDED_COST_INPUT_SCHEMA = {
   type: 'object',
-  required: ['fobUsd'],
   properties: {
-    fobUsd: { type: 'number', minimum: 0.01, description: 'FOB merchandise value in USD.' },
+    fobUsd: { type: 'number', minimum: 0.01, description: 'FOB merchandise value in USD (required for import regimes).' },
     freightUsd: { type: 'number', minimum: 0, default: 0, description: 'International freight in USD.' },
     insuranceUsd: { type: 'number', minimum: 0, default: 0, description: 'Insurance in USD.' },
+    unitCostBrl: { type: 'number', minimum: 0.01, description: 'Domestic product purchase cost in BRL (required when regime is domestic_brl).' },
+    localFreightBrl: { type: 'number', minimum: 0, default: 0, description: 'Local packaging/inbound shipping cost in BRL (for domestic_brl).' },
+    domesticTaxPct: { type: 'number', minimum: 0, maximum: 45, default: 6, description: 'Domestic revenue tax rate % such as Simples Nacional DAS (for domestic_brl).' },
     destinationUf: { type: 'string', enum: [...BRAZIL_UF_CODES], default: 'SP', description: '2-letter Brazilian UF.' },
     originUf: { type: 'string', enum: [...BRAZIL_UF_CODES], description: 'Optional domestic origin UF for DIFAL.' },
-    regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare'], default: 'compare' },
+    regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare', 'domestic_brl'], default: 'compare' },
     usdBrlRate: { type: 'number', minimum: 1, maximum: 20, description: 'Optional USD/BRL FX override.' },
     channel: { type: 'string', enum: ['tiktok_shop_br', 'mercadolivre', 'shopee_br', 'amazon_br'] },
     retailPriceBrl: { type: 'number', minimum: 0.01 },

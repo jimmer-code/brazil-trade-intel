@@ -10,7 +10,7 @@ export type MacroRegion = 'Norte' | 'Nordeste' | 'Centro-Oeste' | 'Sudeste' | 'S
 
 export type GoodsOrigin = 'domestic' | 'imported';
 
-export type TaxRegime = 'remessa_conforme' | 'formal_import' | 'compare';
+export type TaxRegime = 'remessa_conforme' | 'formal_import' | 'compare' | 'domestic_brl';
 
 export type MarketplaceChannel =
   | 'tiktok_shop_br'
@@ -77,6 +77,9 @@ export interface LandedCostRequest {
   fobUsd: number;
   freightUsd: number;
   insuranceUsd: number;
+  unitCostBrl?: number;
+  localFreightBrl?: number;
+  domesticTaxPct?: number;
   destinationUf: BrazilUfCode;
   destinationUfExplicit: boolean;
   originUf?: BrazilUfCode;
@@ -164,6 +167,15 @@ export interface PriceCliffWarning {
   recommendedBelowBrl: number;
 }
 
+export interface DomesticBrlResult {
+  unitCostBrl: number;
+  localFreightBrl: number;
+  totalCostBrl: number;
+  totalCostUsd: number;
+  domesticTaxPct: number;
+  difalFromOriginPct: number | null;
+}
+
 export interface MarketplaceMarginResult {
   channel: MarketplaceChannel;
   label: string;
@@ -176,6 +188,8 @@ export interface MarketplaceMarginResult {
   commissionBrl: number | null;
   fixedFeeBrl: number;
   shippingProgramFeeBrl: number | null;
+  domesticTaxPct?: number;
+  domesticTaxBrl?: number | null;
   totalMarketplaceFeesBrl: number | null;
   netProfitBrl: number | null;
   netProfitUsd: number | null;
@@ -192,10 +206,11 @@ export interface LandedCostEvaluation {
   destinationUf: BrazilUfCode;
   stateReference: StateFreightReference;
   requestedRegime: TaxRegime;
-  recommendedRegime: 'remessa_conforme' | 'formal_import';
+  recommendedRegime: 'remessa_conforme' | 'formal_import' | 'domestic_brl';
   savingsUsd: number | null;
   remessaConforme: RemessaConformeResult | null;
   formalImport: FormalImportResult | null;
+  domesticBrl?: DomesticBrlResult | null;
   activeLandedCostUsd: number;
   activeLandedCostBrl: number;
   marketplaces: MarketplaceMarginResult[];

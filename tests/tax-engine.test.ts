@@ -409,4 +409,41 @@ describe('Boundary validation', () => {
     assert.equal(ok.value.destinationUfExplicit, true);
     assert.equal(ok.value.regime, 'compare');
   });
+
+  it('supports domestic_brl mode for Brazilian local sellers with Simples Nacional tax and marketplace cliffs', () => {
+    const bad = parseLandedCostRequest({ regime: 'domestic_brl' });
+    assert.equal(bad.ok, false);
+    if (!bad.ok) {
+      assert.ok(bad.error.issues.some(i => i.field === 'unitCostBrl'));
+    }
+
+    const parsed = parseLandedCostRequest({
+      regime: 'domestic_brl',
+      unitCostBrl: 80,
+      localFreightBrl: 5,
+      domesticTaxPct: 6,
+      destinationUf: 'BA',
+      channel: 'shopee_br',
+      retailPriceBrl: 199,
+    });
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+
+    const evalRes = evaluateLandedCost(parsed.value, 5.68);
+    assert.equal(evalRes.recommendedRegime, 'domestic_brl');
+    assert.equal(evalRes.remessaConforme, null);
+    assert.equal(evalRes.formalImport, null);
+    assert.equal(evalRes.activeLandedCostBrl, 85);
+    assert.equal(evalRes.domesticBrl?.domesticTaxPct, 6);
+    assert.equal(evalRes.domesticBrl?.difalFromOriginPct, 13.5); // BA 20.5% - 7% domestic interstate from SP
+
+    const mp = evalRes.marketplaces[0]!;
+    // Shopee R$199: 14% commission (27.86) + R$20 fixed + 6% Simples (11.94) + R$85 cost => net R$54.20
+    assert.equal(mp.domesticTaxPct, 6);
+    assert.equal(mp.domesticTaxBrl, 11.94);
+    assert.equal(mp.netProfitBrl, 54.2);
+    assert.ok(mp.cliffWarnings.some(w => w.cliffKey === 'shopee_fee_jump_100' && w.status === 'crossed'));
+    // Break-even must cover cost (85) + fixed fee (20) over (1 - 0.14 - 0.06) = 0.80 => R$131.25
+    assert.equal(mp.breakEvenRetailPriceBrl, 131.25);
+  });
 });

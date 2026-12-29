@@ -273,14 +273,16 @@ function stripUpstreamTriggers(raw: Record<string, unknown>): Record<string, unk
 
 const STANDBY_LANDED_COST_SCHEMA = {
   type: 'object',
-  required: ['fobUsd'],
   properties: {
     fobUsd: { type: 'number', minimum: 0.01 },
     freightUsd: { type: 'number', minimum: 0, default: 0 },
     insuranceUsd: { type: 'number', minimum: 0, default: 0 },
+    unitCostBrl: { type: 'number', minimum: 0.01 },
+    localFreightBrl: { type: 'number', minimum: 0, default: 0 },
+    domesticTaxPct: { type: 'number', minimum: 0, maximum: 45, default: 6 },
     destinationUf: { type: 'string', enum: [...BRAZIL_UF_CODES] },
     originUf: { type: 'string', enum: [...BRAZIL_UF_CODES] },
-    regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare'], default: 'compare' },
+    regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare', 'domestic_brl'], default: 'compare' },
     usdBrlRate: { type: 'number', minimum: 1, maximum: 20 },
     channel: { type: 'string', enum: ['tiktok_shop_br', 'mercadolivre', 'shopee_br', 'amazon_br'] },
     retailPriceBrl: { type: 'number', minimum: 0.01 },

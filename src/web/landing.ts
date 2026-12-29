@@ -61,6 +61,8 @@ export function parseShareContext(params: URLSearchParams): ShareContext {
 interface ScriptCopy {
   rtsName: string;
   formalName: string;
+  domesticName: string;
+  domesticNote: string;
   saves: string;
   rtsIcmsNote: string;
   formalIcmsNote: string;
@@ -103,6 +105,9 @@ interface LocaleCopy {
   calcLead: string;
   lblFob: string;
   lblFreight: string;
+  lblUnitCostBrl: string;
+  lblLocalFreightBrl: string;
+  lblDomesticTaxPct: string;
   lblUf: string;
   lblRegime: string;
   lblChannel: string;
@@ -110,6 +115,7 @@ interface LocaleCopy {
   optCompare: string;
   optRts: string;
   optFormal: string;
+  optDomestic: string;
   btnCalc: string;
   btnShare: string;
   shareCopied: string;
@@ -186,6 +192,9 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     calcLead: 'Live demo of POST /v1/demo/landed-cost',
     lblFob: 'FOB value (USD)',
     lblFreight: 'Freight (USD)',
+    lblUnitCostBrl: 'Unit cost (BRL)',
+    lblLocalFreightBrl: 'Packaging / local freight (BRL)',
+    lblDomesticTaxPct: 'Simples Nacional / sales tax (%)',
     lblUf: 'State (UF)',
     lblRegime: 'Tax regime',
     lblChannel: 'Marketplace',
@@ -193,6 +202,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optCompare: 'Compare RTS vs. Formal',
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Formal Import',
+    optDomestic: 'Brazil Domestic (BRL · Simples)',
     btnCalc: 'Calculate landed cost',
     btnShare: 'Copy Shareable Diagnosis Link',
     shareCopied: 'Shareable link copied!',
@@ -247,6 +257,8 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     script: {
       rtsName: 'Remessa Conforme',
       formalName: 'Formal Import',
+      domesticName: 'Brazil Domestic (BRL)',
+      domesticNote: 'Simples {pct}% · UF {uf}',
       saves: 'Saves {x} vs. the alternative',
       rtsIcmsNote: 'UF {uf} · {pct}% RTS ICMS',
       formalIcmsNote: 'UF {uf} · {pct}% Formal ICMS',
@@ -294,6 +306,9 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     calcLead: 'Demo ao vivo de POST /v1/demo/landed-cost',
     lblFob: 'Valor FOB (USD)',
     lblFreight: 'Frete (USD)',
+    lblUnitCostBrl: 'Custo do produto (BRL)',
+    lblLocalFreightBrl: 'Embalagem / frete local (BRL)',
+    lblDomesticTaxPct: 'Simples Nacional / imposto (%)',
     lblUf: 'UF destino',
     lblRegime: 'Regime tributário',
     lblChannel: 'Marketplace',
@@ -301,6 +316,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optCompare: 'Comparar RTS vs. Formal',
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Importação Formal',
+    optDomestic: 'Venda Nacional (BRL · Simples)',
     btnCalc: 'Calcular custo landed',
     btnShare: 'Copiar link do diagnóstico',
     shareCopied: 'Link copiado!',
@@ -355,6 +371,8 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     script: {
       rtsName: 'Remessa Conforme',
       formalName: 'Importação Formal',
+      domesticName: 'Venda Nacional (BRL)',
+      domesticNote: 'Simples {pct}% · UF {uf}',
       saves: 'Economiza {x} vs. a alternativa',
       rtsIcmsNote: 'UF {uf} · ICMS RTS {pct}%',
       formalIcmsNote: 'UF {uf} · ICMS Formal {pct}%',
@@ -402,13 +420,17 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     calcLead: '实时调用 POST /v1/demo/landed-cost',
     lblFob: 'FOB 货值 (USD)',
     lblFreight: '头程运费 (USD)',
+    lblUnitCostBrl: '本土进货价 (BRL)',
+    lblLocalFreightBrl: '包装 / 本地运费 (BRL)',
+    lblDomesticTaxPct: 'Simples Nacional 企业税率 (%)',
     lblUf: '目的州 UF',
-    lblRegime: '清关模式',
+    lblRegime: '清关 / 成本模式',
     lblChannel: '销售平台',
     lblPrice: '零售定价 (BRL)',
     optCompare: '自动对比直邮 vs 正式进口',
     optRts: '合规直邮 (Remessa Conforme)',
     optFormal: '正式进口 (Formal Import)',
+    optDomestic: '巴西本土采购 (BRL · Simples)',
     btnCalc: '计算到手价',
     btnShare: '复制可分享诊断链接',
     shareCopied: '诊断链接已复制！',
@@ -465,6 +487,8 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     script: {
       rtsName: '合规直邮',
       formalName: '正式进口',
+      domesticName: '巴西本土采购 (BRL)',
+      domesticNote: 'Simples {pct}% · {uf} 州',
       saves: '比另一方案省 {x}',
       rtsIcmsNote: '{uf} 州 · 直邮 ICMS {pct}%',
       formalIcmsNote: '{uf} 州 · 正式进口 ICMS {pct}%',
@@ -619,7 +643,6 @@ const PAGE_CSS = `    /* Landing page workbench layout (inherits unified Emerald
     .calc-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     .calc-form legend { margin-bottom: 15px; padding: 0; font-size: 11.5px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
     .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-    .field-grid .field:nth-child(3), .field-grid .field:nth-child(4), .field-grid .field:nth-child(5), .field-grid .field:nth-child(6) { grid-column: 1 / -1; }
     .field { display: grid; gap: 6px; min-width: 0; }
     .field.full { grid-column: 1 / -1; }
     .field label { color: var(--muted); font-size: 11.5px; font-weight: 800; }
@@ -1068,12 +1091,15 @@ export function renderLocalizedLandingHtml(
                 <fieldset>
                   <legend>${escapeHtml(copy.calcTitle)}</legend>
                   <div class="field-grid">
-                    <div class="field"><label for="fobUsd">${escapeHtml(copy.lblFob)}</label><input id="fobUsd" name="fobUsd" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-fob" value="${initialFob}" required><span id="hint-fob" class="hint">${locale === 'cn' ? '不含头程运费的货值' : locale === 'pt' ? 'Mercadoria antes do frete' : 'Goods value before freight'}</span></div>
-                    <div class="field"><label for="freightUsd">${escapeHtml(copy.lblFreight)}</label><input id="freightUsd" name="freightUsd" type="number" min="0" max="500000" step="0.01" inputmode="decimal" aria-describedby="hint-freight" value="${initialFreight}" required><span id="hint-freight" class="hint">${locale === 'cn' ? '本演示保险按 0 计算' : locale === 'pt' ? 'Seguro é 0 nesta demo' : 'Insurance is 0 in this demo'}</span></div>
-                    <div class="field"><label for="destinationUf">${escapeHtml(copy.lblUf)}</label><select id="destinationUf" name="destinationUf" required>${ufOptions}</select></div>
-                    <div class="field"><label for="channel">${escapeHtml(copy.lblChannel)}</label><select id="channel" name="channel" required>${channelOptions}</select></div>
-                    <div class="field"><label for="regime">${escapeHtml(copy.lblRegime)}</label><select id="regime" name="regime"><option value="compare" selected>${escapeHtml(copy.optCompare)}</option><option value="remessa_conforme">${escapeHtml(copy.optRts)}</option><option value="formal_import">${escapeHtml(copy.optFormal)}</option></select></div>
-                    <div class="field"><label for="retailPriceBrl">${escapeHtml(copy.lblPrice)}</label><input id="retailPriceBrl" name="retailPriceBrl" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-price" value="${initialPrice}" required><span id="hint-price" class="hint">${locale === 'cn' ? '用于净利率和断层提醒' : locale === 'pt' ? 'Usado para margem e degraus' : 'Used for margin and fee-cliff checks'}</span></div>
+                    <div class="field full"><label for="regime">${escapeHtml(copy.lblRegime)}</label><select id="regime" name="regime"><option value="compare" selected>${escapeHtml(copy.optCompare)}</option><option value="remessa_conforme">${escapeHtml(copy.optRts)}</option><option value="formal_import">${escapeHtml(copy.optFormal)}</option><option value="domestic_brl">${escapeHtml(copy.optDomestic)}</option></select></div>
+                    <div class="field import-field"><label for="fobUsd">${escapeHtml(copy.lblFob)}</label><input id="fobUsd" name="fobUsd" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-fob" value="${initialFob}" required><span id="hint-fob" class="hint">${locale === 'cn' ? '不含头程运费的货值' : locale === 'pt' ? 'Mercadoria antes do frete' : 'Goods value before freight'}</span></div>
+                    <div class="field import-field"><label for="freightUsd">${escapeHtml(copy.lblFreight)}</label><input id="freightUsd" name="freightUsd" type="number" min="0" max="500000" step="0.01" inputmode="decimal" aria-describedby="hint-freight" value="${initialFreight}" required><span id="hint-freight" class="hint">${locale === 'cn' ? '本演示保险按 0 计算' : locale === 'pt' ? 'Seguro é 0 nesta demo' : 'Insurance is 0 in this demo'}</span></div>
+                    <div class="field domestic-field hidden"><label for="unitCostBrl">${escapeHtml(copy.lblUnitCostBrl)}</label><input id="unitCostBrl" name="unitCostBrl" type="number" min="0.01" max="5000000" step="0.01" inputmode="decimal" value="80"><span class="hint">${locale === 'cn' ? '巴西国内采购/出厂成本' : locale === 'pt' ? 'Custo do fornecedor no Brasil' : 'Local supplier cost in BRL'}</span></div>
+                    <div class="field domestic-field hidden"><label for="localFreightBrl">${escapeHtml(copy.lblLocalFreightBrl)}</label><input id="localFreightBrl" name="localFreightBrl" type="number" min="0" max="500000" step="0.01" inputmode="decimal" value="5"><span class="hint">${locale === 'cn' ? '纸箱、标签、本地头程' : locale === 'pt' ? 'Embalagem e envio local' : 'Packaging & inbound BRL'}</span></div>
+                    <div class="field full domestic-field hidden"><label for="domesticTaxPct">${escapeHtml(copy.lblDomesticTaxPct)}</label><input id="domesticTaxPct" name="domesticTaxPct" type="number" min="0" max="45" step="0.1" inputmode="decimal" value="6"><span class="hint">${locale === 'cn' ? '按售价计征（Simples Anexo I 常见 4%–14%）' : locale === 'pt' ? 'Alíquota efetiva sobre o faturamento (ex.: 6% Anexo I)' : 'Effective % on gross revenue (e.g. 6% Simples Anexo I)'}</span></div>
+                    <div class="field full"><label for="destinationUf">${escapeHtml(copy.lblUf)}</label><select id="destinationUf" name="destinationUf" required>${ufOptions}</select></div>
+                    <div class="field full"><label for="channel">${escapeHtml(copy.lblChannel)}</label><select id="channel" name="channel" required>${channelOptions}</select></div>
+                    <div class="field full"><label for="retailPriceBrl">${escapeHtml(copy.lblPrice)}</label><input id="retailPriceBrl" name="retailPriceBrl" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-price" value="${initialPrice}" required><span id="hint-price" class="hint">${locale === 'cn' ? '用于净利率和断层提醒' : locale === 'pt' ? 'Usado para margem e degraus' : 'Used for margin and fee-cliff checks'}</span></div>
                   </div>
                 </fieldset>
                 <div class="calc-actions">
@@ -1349,6 +1375,19 @@ export function renderLocalizedLandingHtml(
 
       var out = $('calc-results');
       var hasResult = false;
+      function syncRegimeFields() {
+        var isDom = $('regime').value === 'domestic_brl';
+        document.querySelectorAll('.import-field').forEach(function (n) { n.classList.toggle('hidden', isDom); });
+        document.querySelectorAll('.domestic-field').forEach(function (n) { n.classList.toggle('hidden', !isDom); });
+        $('fobUsd').required = !isDom;
+        $('freightUsd').required = !isDom;
+        $('unitCostBrl').required = isDom;
+        $('localFreightBrl').required = isDom;
+        $('domesticTaxPct').required = isDom;
+      }
+      $('regime').addEventListener('change', syncRegimeFields);
+      syncRegimeFields();
+
       form.addEventListener('input', function () {
         if (!hasResult) return;
         out.classList.add('is-stale');
@@ -1362,14 +1401,25 @@ export function renderLocalizedLandingHtml(
         errEl.textContent = '';
         btn.disabled = true;
         out.classList.add('is-loading');
-        var payload = {
-          fobUsd: Number($('fobUsd').value),
-          freightUsd: Number($('freightUsd').value),
-          destinationUf: $('destinationUf').value,
-          regime: $('regime').value,
-          channel: $('channel').value,
-          retailPriceBrl: Number($('retailPriceBrl').value)
-        };
+        var selectedRegime = $('regime').value;
+        var payload = selectedRegime === 'domestic_brl'
+          ? {
+              regime: 'domestic_brl',
+              unitCostBrl: Number($('unitCostBrl').value),
+              localFreightBrl: Number($('localFreightBrl').value),
+              domesticTaxPct: Number($('domesticTaxPct').value),
+              destinationUf: $('destinationUf').value,
+              channel: $('channel').value,
+              retailPriceBrl: Number($('retailPriceBrl').value)
+            }
+          : {
+              fobUsd: Number($('fobUsd').value),
+              freightUsd: Number($('freightUsd').value),
+              destinationUf: $('destinationUf').value,
+              regime: selectedRegime,
+              channel: $('channel').value,
+              retailPriceBrl: Number($('retailPriceBrl').value)
+            };
 
         try {
           var res = await fetch('/v1/demo/landed-cost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
@@ -1382,12 +1432,20 @@ export function renderLocalizedLandingHtml(
           }
           var lc = data.landedCost;
           var mp = lc.marketplaces && lc.marketplaces[0] ? lc.marketplaces[0] : null;
+          var isDomestic = lc.recommendedRegime === 'domestic_brl' && !!lc.domesticBrl;
           var isRts = lc.recommendedRegime === 'remessa_conforme' && !!(lc.remessaConforme && lc.remessaConforme.eligible);
           var activeIcms = isRts ? lc.remessaConforme.icmsRatePct : (lc.formalImport ? lc.formalImport.icmsRatePct : lc.stateReference.internalIcmsPct);
-          $('res-regime').textContent = isRts ? T.rtsName : T.formalName;
-          $('res-savings').textContent = typeof lc.savingsUsd === 'number' ? fill(T.saves, { x: fmtUsd(lc.savingsUsd) }) : fill(isRts ? T.rtsIcmsNote : T.formalIcmsNote, { uf: lc.destinationUf, pct: activeIcms });
-          $('res-landed-usd').textContent = fmtUsd(lc.activeLandedCostUsd);
-          $('res-landed-brl').textContent = fmtBrl(lc.activeLandedCostBrl) + ' · FX ' + lc.usdBrlRate.toFixed(2);
+          if (isDomestic) {
+            $('res-regime').textContent = T.domesticName;
+            $('res-savings').textContent = fill(T.domesticNote, { uf: lc.destinationUf, pct: lc.domesticBrl.domesticTaxPct });
+            $('res-landed-usd').textContent = fmtBrl(lc.activeLandedCostBrl);
+            $('res-landed-brl').textContent = fmtUsd(lc.activeLandedCostUsd) + ' · FX ' + lc.usdBrlRate.toFixed(2);
+          } else {
+            $('res-regime').textContent = isRts ? T.rtsName : T.formalName;
+            $('res-savings').textContent = typeof lc.savingsUsd === 'number' ? fill(T.saves, { x: fmtUsd(lc.savingsUsd) }) : fill(isRts ? T.rtsIcmsNote : T.formalIcmsNote, { uf: lc.destinationUf, pct: activeIcms });
+            $('res-landed-usd').textContent = fmtUsd(lc.activeLandedCostUsd);
+            $('res-landed-brl').textContent = fmtBrl(lc.activeLandedCostBrl) + ' · FX ' + lc.usdBrlRate.toFixed(2);
+          }
 
           var marginEl = $('res-margin');
           marginEl.classList.remove('pos', 'neg');
@@ -1398,19 +1456,28 @@ export function renderLocalizedLandingHtml(
             $('res-breakeven').textContent = fmtBrl(mp.breakEvenRetailPriceBrl);
             var feeText = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
             if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
+            if (typeof mp.domesticTaxPct === 'number' && mp.domesticTaxPct > 0) feeText += ' + ' + mp.domesticTaxPct + '% Simples';
             $('res-fees').textContent = feeText;
           }
 
           var rts = lc.remessaConforme && lc.remessaConforme.eligible ? lc.remessaConforme : null;
           var formal = lc.formalImport || null;
-          var maxLanded = Math.max(rts ? rts.landedCostUsd : 0, formal ? formal.landedCostUsd : 0) || 1;
+          var maxLanded = Math.max(rts ? rts.landedCostUsd : 0, formal ? formal.landedCostUsd : 0, isDomestic ? lc.activeLandedCostUsd : 0) || 1;
           var compare = $('res-compare');
           compare.textContent = '';
-          if (lc.remessaConforme) compare.appendChild(barRow(T.rtsName, rts, maxLanded, isRts && !!formal, false));
-          if (formal) compare.appendChild(barRow(T.formalName, formal, maxLanded, !isRts && !!lc.remessaConforme, true));
+          if (isDomestic) {
+            var domTaxUsd = mp && typeof mp.domesticTaxBrl === 'number' ? mp.domesticTaxBrl / lc.usdBrlRate : 0;
+            compare.appendChild(barRow(T.domesticName, { landedCostUsd: lc.activeLandedCostUsd + domTaxUsd, totalTaxesUsd: domTaxUsd }, lc.activeLandedCostUsd + domTaxUsd || 1, true, false));
+          } else {
+            if (lc.remessaConforme) compare.appendChild(barRow(T.rtsName, rts, maxLanded, isRts && !!formal, false));
+            if (formal) compare.appendChild(barRow(T.formalName, formal, maxLanded, !isRts && !!lc.remessaConforme, true));
+          }
 
           var tbody = $('res-table-body');
           tbody.textContent = '';
+          if (isDomestic) {
+            setRow(tbody, T.domesticName, 'R$ 0.00', (lc.domesticBrl.domesticTaxPct + '% Simples'), (mp && typeof mp.domesticTaxBrl === 'number' ? fmtBrl(mp.domesticTaxBrl) : 'R$ 0.00'), fmtBrl(lc.activeLandedCostBrl));
+          }
           if (lc.remessaConforme) {
             var r = lc.remessaConforme;
             if (r.eligible) setRow(tbody, T.rtsName, fmtUsd(r.iiUsd), fmtUsd(r.icmsUsd) + ' (' + r.icmsRatePct + '%)', fmtUsd(r.totalTaxesUsd), fmtUsd(r.landedCostUsd));
@@ -1581,15 +1648,17 @@ export function renderOpenApiSpec(baseUrl = 'https://br.acity.me'): Record<strin
       schemas: {
         LandedCostRequest: {
           type: 'object',
-          required: ['fobUsd'],
           properties: {
-            fobUsd: { type: 'number', minimum: 0.01, maximum: 1000000 },
+            fobUsd: { type: 'number', minimum: 0.01, maximum: 1000000, description: 'Required for import regimes (compare, remessa_conforme, formal_import).' },
             freightUsd: { type: 'number', minimum: 0, maximum: 500000, default: 0 },
             insuranceUsd: { type: 'number', minimum: 0, maximum: 100000, default: 0 },
+            unitCostBrl: { type: 'number', minimum: 0.01, maximum: 5000000, description: 'Required when regime is domestic_brl (Brazil domestic seller cost in BRL).' },
+            localFreightBrl: { type: 'number', minimum: 0, maximum: 500000, default: 0 },
+            domesticTaxPct: { type: 'number', minimum: 0, maximum: 45, default: 6, description: 'Simples Nacional / domestic revenue tax % for domestic_brl.' },
             destinationUf: { type: 'string', enum: [...BRAZIL_UF_CODES], default: 'SP' },
             originUf: { type: 'string', enum: [...BRAZIL_UF_CODES] },
             cep: { type: 'string', description: '8-digit Brazilian CEP (resolved via BrasilAPI v2 / ViaCEP on paid endpoint).' },
-            regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare'], default: 'compare' },
+            regime: { type: 'string', enum: ['remessa_conforme', 'formal_import', 'compare', 'domestic_brl'], default: 'compare' },
             usdBrlRate: { type: 'number', minimum: 1, maximum: 20 },
             ncmChapter: { type: 'string', pattern: '^\\d{4}$' },
             productKeyword: { type: 'string', minLength: 2, maxLength: 80 },

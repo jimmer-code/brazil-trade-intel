@@ -3,6 +3,7 @@ import {
   ValidationError,
   type AmazonPlan,
   type BrazilUfCode,
+  type DomesticBrlResult,
   type FormalImportOptions,
   type FormalImportResult,
   type GoodsOrigin,
@@ -37,7 +38,7 @@ export const DEFAULT_FORMAL_IMPORT_OPTIONS: Readonly<FormalImportOptions> = {
 };
 
 const VALID_UFS: ReadonlySet<string> = new Set(BRAZIL_UF_CODES);
-const VALID_REGIMES: ReadonlySet<string> = new Set(['remessa_conforme', 'formal_import', 'compare']);
+const VALID_REGIMES: ReadonlySet<string> = new Set(['remessa_conforme', 'formal_import', 'compare', 'domestic_brl']);
 const VALID_CHANNELS: ReadonlySet<string> = new Set([
   'tiktok_shop_br',
   'mercadolivre',
@@ -291,9 +292,23 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
 
   const issues: ValidationIssue[] = [];
 
-  const fobUsd = readNumberField(obj, 'fobUsd', issues, { required: true, min: 0.01, max: 1_000_000 });
+  const regime = readEnumField<TaxRegime>(obj, 'regime', VALID_REGIMES, issues, 'compare') ?? 'compare';
+  const isDomestic = regime === 'domestic_brl';
+
+  const fobUsd = isDomestic
+    ? (readNumberField(obj, 'fobUsd', issues, { defaultValue: 0, min: 0, max: 1_000_000 }) ?? 0)
+    : readNumberField(obj, 'fobUsd', issues, { required: true, min: 0.01, max: 1_000_000 });
   const freightUsd = readNumberField(obj, 'freightUsd', issues, { defaultValue: 0, min: 0, max: 500_000 });
   const insuranceUsd = readNumberField(obj, 'insuranceUsd', issues, { defaultValue: 0, min: 0, max: 100_000 });
+  const unitCostBrl = isDomestic
+    ? readNumberField(obj, 'unitCostBrl', issues, { required: true, min: 0.01, max: 5_000_000 })
+    : readNumberField(obj, 'unitCostBrl', issues, { min: 0.01, max: 5_000_000 });
+  const localFreightBrl = readNumberField(obj, 'localFreightBrl', issues, { defaultValue: 0, min: 0, max: 500_000 });
+  const domesticTaxPct = readNumberField(obj, 'domesticTaxPct', issues, {
+    defaultValue: isDomestic ? 6 : 0,
+    min: 0,
+    max: 45,
+  });
 
   let cep: string | undefined;
   if (obj['cep'] !== undefined && obj['cep'] !== null) {
@@ -334,8 +349,6 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
       originUf = ufRaw;
     }
   }
-
-  const regime = readEnumField<TaxRegime>(obj, 'regime', VALID_REGIMES, issues, 'compare') ?? 'compare';
 
   let usdBrlRate: number | undefined;
   if (obj['usdBrlRate'] !== undefined && obj['usdBrlRate'] !== null) {
@@ -460,6 +473,9 @@ export function parseLandedCostRequest(raw: unknown): ParseResult<LandedCostRequ
       fobUsd,
       freightUsd,
       insuranceUsd,
+      unitCostBrl,
+      localFreightBrl,
+      domesticTaxPct,
       destinationUf,
       destinationUfExplicit,
       originUf,
@@ -825,6 +841,7 @@ function solvePriceForTargetMargin(
   landedCostBrl: number,
   targetMarginRatio: number,
   options: MarketplaceOptions,
+  domesticTaxRatio = 0,
 ): number | null {
   const hasTiktokCap = channel === 'tiktok_shop_br' && options.tiktokShippingProgram;
   const capSplitPrice = TIKTOK_SHIPPING_PROGRAM_CAP_BRL / TIKTOK_SHIPPING_PROGRAM_RATE;
@@ -871,7 +888,7 @@ function solvePriceForTargetMargin(
     }
 
     for (const seg of segments) {
-      const denom = 1 - tier.commissionPct / 100 - seg.extraPct - targetMarginRatio;
+      const denom = 1 - tier.commissionPct / 100 - seg.extraPct - domesticTaxRatio - targetMarginRatio;
       if (denom <= 0) continue;
       const raw = (landedCostBrl + tier.fixedFeeBrl + seg.extraFixed) / denom;
       const candidate = ceil2(Math.max(raw, seg.lo, 0.01));
@@ -926,11 +943,14 @@ export function calculateMarketplaceMargin(params: {
   landedCostBrl: number;
   usdBrlRate: number;
   options: MarketplaceOptions;
+  domesticTaxPct?: number;
 }): MarketplaceMarginResult {
   const { channel, landedCostBrl, usdBrlRate, options } = params;
+  const domesticTaxPct = params.domesticTaxPct ?? 0;
+  const domesticTaxRatio = domesticTaxPct / 100;
   const meta = MARKETPLACE_META[channel];
   const tiers = getChannelTiers(channel, options);
-  const breakEvenRetailPriceBrl = solvePriceForTargetMargin(channel, tiers, landedCostBrl, 0, options);
+  const breakEvenRetailPriceBrl = solvePriceForTargetMargin(channel, tiers, landedCostBrl, 0, options, domesticTaxRatio);
 
   let retailPriceBrl: number | null = null;
   let retailPriceSource: MarketplaceMarginResult['retailPriceSource'] = 'break_even_only';
@@ -945,6 +965,7 @@ export function calculateMarketplaceMargin(params: {
       landedCostBrl,
       options.targetMarginPct / 100,
       options,
+      domesticTaxRatio,
     );
     retailPriceSource = 'target_margin';
   }
@@ -965,6 +986,7 @@ export function calculateMarketplaceMargin(params: {
       commissionBrl: null,
       fixedFeeBrl: refTier.fixedFeeBrl,
       shippingProgramFeeBrl: null,
+      ...(domesticTaxPct > 0 ? { domesticTaxPct, domesticTaxBrl: null } : {}),
       totalMarketplaceFeesBrl: null,
       netProfitBrl: null,
       netProfitUsd: null,
@@ -979,11 +1001,15 @@ export function calculateMarketplaceMargin(params: {
   const tier = selectTier(tiers, retailPriceBrl);
   const commissionBrl = retailPriceBrl * (tier.commissionPct / 100);
   const shippingProgramFeeBrl = computeShippingProgramFee(channel, retailPriceBrl, options);
+  const domesticTaxBrl = retailPriceBrl * domesticTaxRatio;
   const totalMarketplaceFeesBrl = commissionBrl + tier.fixedFeeBrl + shippingProgramFeeBrl;
-  const netProfitBrl = retailPriceBrl - landedCostBrl - totalMarketplaceFeesBrl;
+  const netProfitBrl = retailPriceBrl - landedCostBrl - totalMarketplaceFeesBrl - domesticTaxBrl;
   const netMarginPct = (netProfitBrl / retailPriceBrl) * 100;
 
   const notes = [...meta.notes];
+  if (domesticTaxPct > 0) {
+    notes.push(`Includes ${domesticTaxPct}% domestic sales tax (Simples Nacional / DAS) on gross revenue: R$${round2(domesticTaxBrl).toFixed(2)}.`);
+  }
   if (channel === 'mercadolivre' && isMercadoLivreVariableFulfillment(options)) {
     if (options.shippingCostBrl !== undefined) {
       notes.push(`Custom shippingCostBrl override applied: R$${round2(options.shippingCostBrl).toFixed(2)}.`);
@@ -1004,6 +1030,7 @@ export function calculateMarketplaceMargin(params: {
     commissionBrl: round2(commissionBrl),
     fixedFeeBrl: tier.fixedFeeBrl,
     shippingProgramFeeBrl: round2(shippingProgramFeeBrl),
+    ...(domesticTaxPct > 0 ? { domesticTaxPct, domesticTaxBrl: round2(domesticTaxBrl) } : {}),
     totalMarketplaceFeesBrl: round2(totalMarketplaceFeesBrl),
     netProfitBrl: round2(netProfitBrl),
     netProfitUsd: round2(netProfitBrl / usdBrlRate),
@@ -1023,8 +1050,56 @@ const ALL_CHANNELS: readonly MarketplaceChannel[] = [
 ];
 
 export function evaluateLandedCost(request: LandedCostRequest, usdBrlRate: number): LandedCostEvaluation {
-  const customsValueUsd = round2(request.fobUsd + request.freightUsd + request.insuranceUsd);
   const stateReference = getStateFreightReference(request.destinationUf);
+
+  if (request.regime === 'domestic_brl') {
+    const unitCostBrl = round2(request.unitCostBrl ?? 0);
+    const localFreightBrl = round2(request.localFreightBrl ?? 0);
+    const totalCostBrl = round2(unitCostBrl + localFreightBrl);
+    const totalCostUsd = round2(totalCostBrl / usdBrlRate);
+    const domesticTaxPct = request.domesticTaxPct ?? 6;
+    const difalFromOriginPct = request.originUf
+      ? computeDifalPct(request.originUf, request.destinationUf, 'domestic')
+      : computeDifalPct('SP', request.destinationUf, 'domestic');
+
+    const domesticBrl: DomesticBrlResult = {
+      unitCostBrl,
+      localFreightBrl,
+      totalCostBrl,
+      totalCostUsd,
+      domesticTaxPct,
+      difalFromOriginPct,
+    };
+
+    const channels = request.marketplace.channel ? [request.marketplace.channel] : ALL_CHANNELS;
+    const marketplaces = channels.map(channel =>
+      calculateMarketplaceMargin({
+        channel,
+        landedCostBrl: totalCostBrl,
+        usdBrlRate,
+        options: request.marketplace,
+        domesticTaxPct,
+      }),
+    );
+
+    return {
+      customsValueUsd: 0,
+      usdBrlRate,
+      destinationUf: request.destinationUf,
+      stateReference,
+      requestedRegime: request.regime,
+      recommendedRegime: 'domestic_brl',
+      savingsUsd: null,
+      remessaConforme: null,
+      formalImport: null,
+      domesticBrl,
+      activeLandedCostUsd: totalCostUsd,
+      activeLandedCostBrl: totalCostBrl,
+      marketplaces,
+    };
+  }
+
+  const customsValueUsd = round2(request.fobUsd + request.freightUsd + request.insuranceUsd);
 
   const remessaConforme = request.regime === 'formal_import'
     ? null
