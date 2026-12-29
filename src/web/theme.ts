@@ -357,17 +357,21 @@ export const BASE_CSS = `
       justify-content: center;
       gap: 8px;
       min-height: 44px;
+      max-width: 100%;
       padding: 10px 18px;
       border-radius: var(--radius-sm);
       font-family: var(--display);
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
+      text-align: center;
+      line-height: 1.25;
       border: 1px solid var(--line-strong);
       cursor: pointer;
       text-decoration: none;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: break-word;
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
     }
     .btn:hover, .button:hover { text-decoration: none; }

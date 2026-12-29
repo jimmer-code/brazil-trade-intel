@@ -1676,7 +1676,7 @@ export function renderLocalizedLandingHtml(
               <button type="submit" class="button primary">微信 / 支付宝购买 ¥139</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
-    : `<a href="#pricing" class="button primary">使用下方收银台即时购买（$19 永久包 · 自动发卡）</a>`;
+    : `<a href="#pricing" class="button primary">立即购买（$19 永久包）</a>`;
   const rmbProCta = cnMianbaoduoEnabled
     ? `<form class="cn-checkout-form" data-cn-sku="cn_pro_25k">
               <label class="sr-only" for="email-cn-pro">接收 API Key 的邮箱</label>
@@ -1684,7 +1684,7 @@ export function renderLocalizedLandingHtml(
               <button type="submit" class="button lime">微信 / 支付宝购买 ¥349</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
-    : `<a href="/cn/sheets" class="button secondary">先领免费 10 次/月 Google Sheets & 飞书模板</a>`;
+    : `<a href="/cn/sheets" class="button secondary">先领免费表格模板（10 次/月）</a>`;
   const rmbClaimBox = cnMianbaoduoEnabled
     ? `<div class="cn-claim-box">
           <h3>已在面包多完成支付？输入订单号 2 秒自动发卡</h3>
