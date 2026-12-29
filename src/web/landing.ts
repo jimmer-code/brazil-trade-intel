@@ -1673,7 +1673,7 @@ export function renderLocalizedLandingHtml(
     ? `<form class="cn-checkout-form" data-cn-sku="cn_starter_5k">
               <label class="sr-only" for="email-cn-starter">接收 API Key 的邮箱</label>
               <input id="email-cn-starter" name="email" type="email" required placeholder="接收 API Key 的邮箱 (you@company.com)" autocomplete="email" />
-              <button type="submit" class="button primary">微信 / 支付宝购买 ¥139</button>
+              <button type="submit" class="button secondary">微信 / 支付宝购买 ¥139</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
     : `<a href="#pricing" class="button primary">立即购买（$19 永久包）</a>`;
@@ -1705,7 +1705,7 @@ export function renderLocalizedLandingHtml(
           <p>${escapeHtml(copy.rmbSectionLead ?? '')}</p>
         </div>
         <div class="pricing-grid rmb-grid">
-          <article class="plan">
+          <article class="plan${cnMianbaoduoEnabled ? '' : ' popular'}">
             <span class="plan-tag">cn_starter_5k</span>
             <h3>永久包（1,000 次）</h3>
             <p>支持支付宝 / 微信（面包多Pay），额度永不过期。</p>
@@ -1713,7 +1713,7 @@ export function renderLocalizedLandingHtml(
             <ul><li>1,000 次 API / MCP / 表格调用</li><li>实时 BCB PTAX 汇率与 27 州 ICMS</li><li>Shopee / 美客多 / TikTok 断层预警</li></ul>
             ${rmbStarterCta}
           </article>
-          <article class="plan popular">
+          <article class="plan${cnMianbaoduoEnabled ? ' popular' : ''}">
             <span class="plan-tag">cn_pro_25k</span>
             <h3>专业月卡（10,000 次）</h3>
             <p>适合选品团队、ERP 插件与 n8n 自动改价。</p>
