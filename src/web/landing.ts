@@ -193,7 +193,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     lblFob: 'FOB value (USD)',
     lblFreight: 'Freight (USD)',
     lblUnitCostBrl: 'Unit cost (BRL)',
-    lblLocalFreightBrl: 'Packaging / local freight (BRL)',
+    lblLocalFreightBrl: 'Local freight (BRL)',
     lblDomesticTaxPct: 'Simples Nacional / sales tax (%)',
     lblUf: 'State (UF)',
     lblRegime: 'Tax regime',
@@ -202,7 +202,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optCompare: 'Compare RTS vs. Formal',
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Formal Import',
-    optDomestic: 'Brazil Domestic (BRL · Simples)',
+    optDomestic: 'Brazil Domestic (BRL)',
     btnCalc: 'Calculate landed cost',
     btnShare: 'Copy Shareable Diagnosis Link',
     shareCopied: 'Shareable link copied!',
@@ -306,8 +306,8 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     calcLead: 'Demo ao vivo de POST /v1/demo/landed-cost',
     lblFob: 'Valor FOB (USD)',
     lblFreight: 'Frete (USD)',
-    lblUnitCostBrl: 'Custo do produto (BRL)',
-    lblLocalFreightBrl: 'Embalagem / frete local (BRL)',
+    lblUnitCostBrl: 'Custo (BRL)',
+    lblLocalFreightBrl: 'Frete local (BRL)',
     lblDomesticTaxPct: 'Simples Nacional / imposto (%)',
     lblUf: 'UF destino',
     lblRegime: 'Regime tributário',
@@ -316,7 +316,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optCompare: 'Comparar RTS vs. Formal',
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Importação Formal',
-    optDomestic: 'Venda Nacional (BRL · Simples)',
+    optDomestic: 'Venda Nacional (BRL)',
     btnCalc: 'Calcular custo landed',
     btnShare: 'Copiar link do diagnóstico',
     shareCopied: 'Link copiado!',
@@ -421,7 +421,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     lblFob: 'FOB 货值 (USD)',
     lblFreight: '头程运费 (USD)',
     lblUnitCostBrl: '本土进货价 (BRL)',
-    lblLocalFreightBrl: '包装 / 本地运费 (BRL)',
+    lblLocalFreightBrl: '本地运费 (BRL)',
     lblDomesticTaxPct: 'Simples Nacional 企业税率 (%)',
     lblUf: '目的州 UF',
     lblRegime: '清关 / 成本模式',
@@ -430,7 +430,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optCompare: '自动对比直邮 vs 正式进口',
     optRts: '合规直邮 (Remessa Conforme)',
     optFormal: '正式进口 (Formal Import)',
-    optDomestic: '巴西本土采购 (BRL · Simples)',
+    optDomestic: '巴西本土采购 (BRL)',
     btnCalc: '计算到手价',
     btnShare: '复制可分享诊断链接',
     shareCopied: '诊断链接已复制！',
@@ -642,10 +642,10 @@ const PAGE_CSS = `    /* Landing page workbench layout (inherits unified Emerald
     .calc-form { padding: 22px 24px; border-right: 1px solid var(--line); }
     .calc-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     .calc-form legend { margin-bottom: 15px; padding: 0; font-size: 11.5px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-    .field { display: grid; gap: 6px; min-width: 0; }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; align-items: start; }
+    .field { display: grid; grid-template-rows: auto auto 1fr; gap: 6px; min-width: 0; }
     .field.full { grid-column: 1 / -1; }
-    .field label { color: var(--muted); font-size: 11.5px; font-weight: 800; }
+    .field label { color: var(--muted); font-size: 11.5px; font-weight: 800; line-height: 1.3; }
     .field input, .field select { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-size: max(1rem, 1em); font-variant-numeric: tabular-nums; }
     .field input:focus, .field select:focus { border-color: var(--green); outline: 3px solid rgba(15, 92, 65, .16); }
     .field .hint { color: var(--muted-2); font-size: 10.5px; }
