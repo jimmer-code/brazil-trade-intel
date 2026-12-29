@@ -465,7 +465,11 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
   const checkCheckoutLimit = createSlidingWindowRateLimiter(checkoutRateMax, CHECKOUT_RATE_LIMIT_WINDOW_MS);
   const checkSheetsLimit = createSlidingWindowRateLimiter(sheetsRateMax, SHEETS_RATE_LIMIT_WINDOW_MS);
   const startedAtMs = Date.now();
-  const sheetsHtml = renderSheetsHtml();
+  const sheetsHtmlByLocale = {
+    en: renderSheetsHtml('en'),
+    pt: renderSheetsHtml('pt'),
+    cn: renderSheetsHtml('cn'),
+  };
 
   const log = (entry: AccessLogEntry): void => {
     if (config.logger) config.logger(entry);
@@ -1501,8 +1505,14 @@ export function createAppServer(config: AppServerConfig): AppServerInstance {
           sendText(res, 200, 'text/html; charset=utf-8', html, {
             'cache-control': hasQuery ? 'public, max-age=60' : 'public, max-age=300',
           }, isHead);
-        } else if (isReadMethod && path === '/sheets') {
-          sendText(res, 200, 'text/html; charset=utf-8', sheetsHtml, { 'cache-control': 'public, max-age=300' }, isHead);
+        } else if (isReadMethod && (path === '/sheets' || path === '/pt/sheets' || path === '/cn/sheets')) {
+          const langParam = url.searchParams.get('lang');
+          const sheetsLocale = path === '/cn/sheets' || langParam === 'cn' || langParam === 'zh'
+            ? 'cn'
+            : path === '/pt/sheets' || langParam === 'pt'
+              ? 'pt'
+              : 'en';
+          sendText(res, 200, 'text/html; charset=utf-8', sheetsHtmlByLocale[sheetsLocale], { 'cache-control': 'public, max-age=300' }, isHead);
         } else if (isReadMethod && path === '/robots.txt') {
           const base = resolvePublicBaseUrl(req, config.publicBaseUrl);
           sendText(res, 200, 'text/plain; charset=utf-8', renderRobotsTxt(base), { 'cache-control': 'public, max-age=3600' }, isHead);

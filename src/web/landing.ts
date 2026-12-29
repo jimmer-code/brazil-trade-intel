@@ -355,7 +355,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     surfacesEyebrow: 'Onde usar',
     surfacesTitle: 'Planilha, ERP ou agente de IA — use onde você precifica.',
     surfaces: [
-      { tag: 'Grátis', title: 'Google Sheets & Feishu', desc: 'Cole o script e use =BR_LANDED_COST() na célula. 10 SKUs grátis/mês.', cta: 'Pegar fórmula grátis', href: '/sheets' },
+      { tag: 'Grátis', title: 'Google Sheets & Feishu', desc: 'Cole o script e use =BR_LANDED_COST() na célula. 10 SKUs grátis/mês.', cta: 'Pegar fórmula grátis', href: '/pt/sheets' },
       { tag: 'REST · MCP', title: 'API & servidor MCP', desc: 'Chame POST /v1/landed-cost no ERP ou conecte seu cliente MCP.', cta: 'Ver integração', href: '#quickstart' },
       { tag: 'Sob demanda', title: 'Apify & MCP Registry', desc: 'US$0,004 por chamada na Apify ou via Official MCP Registry.', cta: 'Abrir na Apify', href: APIFY_URL, external: true },
     ],
@@ -469,7 +469,7 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     surfacesEyebrow: '使用方式',
     surfacesTitle: '表格、ERP 或 AI Agent，随时调用。',
     surfaces: [
-      { tag: '免费', title: 'Google Sheets & 飞书', desc: '粘贴一段脚本即可输入 =BR_LANDED_COST()，每月免费 10 次。', cta: '领取免费模板', href: '/sheets' },
+      { tag: '免费', title: 'Google Sheets & 飞书', desc: '粘贴一段脚本即可输入 =BR_LANDED_COST()，每月免费 10 次。', cta: '领取免费模板', href: '/cn/sheets' },
       { tag: 'REST · MCP', title: 'API & MCP Server', desc: 'ERP 直接调用 REST 接口，或在任意 MCP 客户端一键接入。', cta: '查看接入代码', href: '#quickstart' },
       { tag: '按次计费', title: 'Apify & MCP Registry', desc: '按次计费（$0.004/次），也可从官方 MCP Registry 直接安装。', cta: '打开 Apify', href: APIFY_URL, external: true },
     ],
@@ -1563,6 +1563,7 @@ export function renderLocalizedLandingHtml(
   const safeRef = shareCtx.ref ?? '';
   const safeBrand = shareCtx.brand ?? '';
   const homeHref = locale === 'en' ? '/' : `/${locale}`;
+  const sheetsHref = locale === 'en' ? '/sheets' : `/${locale}/sheets`;
   const pricingHref = locale === 'cn' ? '#rmb-pricing' : '#pricing';
 
   // Pre-compute initial SSR readout so first paint already shows exact deterministic 2026 figures.
@@ -1683,7 +1684,7 @@ export function renderLocalizedLandingHtml(
               <button type="submit" class="button lime">微信 / 支付宝购买 ¥349</button>
               <div class="checkout-status" aria-live="polite"></div>
             </form>`
-    : `<a href="/sheets" class="button secondary">先领免费 10 次/月 Google Sheets & 飞书模板</a>`;
+    : `<a href="/cn/sheets" class="button secondary">先领免费 10 次/月 Google Sheets & 飞书模板</a>`;
   const rmbClaimBox = cnMianbaoduoEnabled
     ? `<div class="cn-claim-box">
           <h3>已在面包多完成支付？输入订单号 2 秒自动发卡</h3>
@@ -1793,7 +1794,7 @@ export function renderLocalizedLandingHtml(
         <a href="#calculator">${escapeHtml(copy.navCalc)}</a>
         <a href="#marketplaces">${escapeHtml(copy.cliffEyebrow)}</a>
         <a href="#api">${escapeHtml(copy.navApi)}</a>
-        <a href="/sheets">${escapeHtml(copy.navSheets)}</a>
+        <a href="${sheetsHref}">${escapeHtml(copy.navSheets)}</a>
         <a href="${pricingHref}">${escapeHtml(copy.navPricing)}</a>
       </nav>
       <div class="nav-controls">
@@ -1830,7 +1831,7 @@ export function renderLocalizedLandingHtml(
           </div>
           <div class="hero-meta">
             <div class="hero-actions">
-              <a class="button primary" href="/sheets">${escapeHtml(copy.ctaSheets)}</a>
+              <a class="button primary" href="${sheetsHref}">${escapeHtml(copy.ctaSheets)}</a>
               <a class="button secondary" href="#api">${escapeHtml(copy.navApi)}</a>
             </div>
           </div>
@@ -2000,7 +2001,7 @@ export function renderLocalizedLandingHtml(
       </div>
     </section>
 
-    <section class="section closing"><div class="wrap"><h2 class="display">${escapeHtml(copy.closingTitle)}</h2><p>${escapeHtml(copy.closingLead)}</p><div class="hero-actions"><a class="button secondary" href="/sheets">${escapeHtml(copy.ctaSheets)}</a><a class="button primary" href="${pricingHref}">${escapeHtml(copy.ctaPricing)} <span aria-hidden="true">→</span></a></div></div></section>
+    <section class="section closing"><div class="wrap"><h2 class="display">${escapeHtml(copy.closingTitle)}</h2><p>${escapeHtml(copy.closingLead)}</p><div class="hero-actions"><a class="button secondary" href="${sheetsHref}">${escapeHtml(copy.ctaSheets)}</a><a class="button primary" href="${pricingHref}">${escapeHtml(copy.ctaPricing)} <span aria-hidden="true">→</span></a></div></div></section>
   </main>
 
   <footer class="footer">

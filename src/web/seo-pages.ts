@@ -1631,7 +1631,7 @@ export function renderSeoPageHtml(
       <a href="${ui.homeHref}" class="brand">${BRAND_MARK_SVG}<span class="brand-text">Brazil Trade Intel</span></a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#calculator">${escapeHtml(ui.navCalc)}</a>
-        <a href="/sheets">${escapeHtml(ui.navSheets)}</a>
+        <a href="${spec.locale === 'en' ? '/sheets' : `/${spec.locale}/sheets`}">${escapeHtml(ui.navSheets)}</a>
         <a href="${ui.pricingHref}">${escapeHtml(ui.navPricing)}</a>
         <span class="lang-switch" aria-label="Language">
           <a href="/" class="${spec.locale === 'en' ? 'active-lang' : ''}" hreflang="en">EN</a>
@@ -1730,7 +1730,7 @@ export function renderSeoPageHtml(
           <div class="cta-card">
             <h3>${escapeHtml(ui.ctaSheetsTitle)}</h3>
             <p>${escapeHtml(ui.ctaSheetsDesc)}</p>
-            <a href="/sheets" class="btn btn-primary">${escapeHtml(ui.ctaSheetsBtn)}</a>
+            <a href="${spec.locale === 'en' ? '/sheets' : `/${spec.locale}/sheets`}" class="btn btn-primary">${escapeHtml(ui.ctaSheetsBtn)}</a>
           </div>
           <div class="cta-card">
             <h3>${escapeHtml(ui.ctaApiTitle)}</h3>
