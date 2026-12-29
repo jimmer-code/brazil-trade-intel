@@ -2,7 +2,15 @@ import { sanitizeAffiliateRef } from '../billing/creem.ts';
 import { PLAN_LIST } from '../billing/plans.ts';
 import { DEFAULT_USD_BRL_FALLBACK, evaluateLandedCost, parseLandedCostRequest } from '../tax-engine.ts';
 import { BRAZIL_UF_CODES, type BrazilUfCode, type MarketplaceChannel } from '../types.ts';
-import { BASE_CSS, BRAND_MARK_SVG, FONT_LINKS_HTML, escapeHtml } from './theme.ts';
+import {
+  BASE_CSS,
+  BRAND_MARK_SVG,
+  FONT_LINKS_HTML,
+  THEME_INIT_SCRIPT,
+  THEME_TOGGLE_HTML,
+  THEME_TOGGLE_SCRIPT,
+  escapeHtml,
+} from './theme.ts';
 
 export type LandingLocale = 'en' | 'pt' | 'cn';
 
@@ -593,7 +601,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     .partner-banner {
       padding: 8px 0;
       background: var(--amber);
-      color: var(--flap);
+      color: var(--btn-dark-ink);
       font-family: var(--mono);
       font-size: 12px;
       font-weight: 700;
@@ -610,7 +618,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       padding: 8px 15px;
       border-radius: var(--radius-sm);
       background: var(--amber);
-      color: var(--flap);
+      color: var(--btn-dark-ink);
       font-family: var(--display);
       font-size: 15px;
       font-weight: 800;
@@ -656,7 +664,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     }
     .strip-cell span { color: var(--muted); font-weight: 600; }
     .strip-cell b { color: var(--ink); }
-    .strip-cell.warn b { color: var(--amber); }
+    .strip-cell.warn b { color: var(--amber-ink); }
 
     /* Hero + First-Viewport Live Departure Board */
     .hero {
@@ -761,8 +769,8 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       cursor: pointer;
       transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
     }
-    .preset-btn:hover { border-color: var(--amber); color: var(--amber); }
-    .preset-btn.active { background: var(--amber); color: var(--flap); border-color: var(--amber); font-weight: 700; }
+    .preset-btn:hover { border-color: var(--amber-ink); color: var(--amber-ink); }
+    .preset-btn.active { background: var(--amber); color: var(--btn-dark-ink); border-color: var(--amber); font-weight: 700; }
 
     .calc-grid {
       display: grid;
@@ -813,13 +821,13 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       text-overflow: ellipsis;
     }
     .regime-sw:hover { color: var(--ink); background: var(--chassis-3); }
-    .regime-sw[aria-pressed="true"] { background: var(--amber); color: var(--flap); }
+    .regime-sw[aria-pressed="true"] { background: var(--amber); color: var(--btn-dark-ink); }
 
     /* Interactive $50 Cliff FOB Scrubber */
     .cliff-scrubber {
       margin-bottom: 10px;
       padding: 8px 11px 10px;
-      background: var(--flap);
+      background: var(--chassis-3);
       border: 1px solid var(--line);
       border-radius: var(--radius-sm);
     }
@@ -832,12 +840,12 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       margin-bottom: 5px;
     }
     .scrubber-head span { color: var(--muted); }
-    .scrubber-head strong { color: var(--amber); }
+    .scrubber-head strong { color: var(--amber-ink); }
     .scrubber-track { position: relative; padding-bottom: 14px; }
     .scrubber-track input[type="range"] {
       width: 100%;
       margin: 0;
-      accent-color: var(--amber);
+      accent-color: var(--amber-ink);
       cursor: pointer;
     }
     .scrubber-notch {
@@ -848,7 +856,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-family: var(--mono);
       font-size: 9.5px;
       font-weight: 700;
-      color: var(--amber);
+      color: var(--amber-ink);
       white-space: nowrap;
     }
     .scrubber-notch::before {
@@ -858,7 +866,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       left: 50%;
       width: 2px;
       height: 9px;
-      background: var(--amber);
+      background: var(--amber-ink);
     }
 
     .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 11px; align-items: start; }
@@ -918,14 +926,14 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     .share-status { grid-column: 1 / -1; min-height: 16px; color: var(--green); font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
     .share-status.stale-hint { color: var(--amber); }
 
-    /* Right Bay: Matte-Black Split-Flap Readout Board */
+    /* Right Bay: Split-Flap Readout Board */
     .calc-result {
       min-width: 0;
-      padding: 20px;
-      background: #0f1114;
+      padding: 18px 20px;
+      background: var(--readout-bg);
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
     }
     .result-kicker {
       display: flex;
@@ -971,7 +979,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-weight: 800;
       letter-spacing: 0.04em;
       text-transform: uppercase;
-      color: var(--amber);
+      color: var(--amber-ink);
       line-height: 1.05;
     }
     .recommend p { margin: 0; color: var(--ink-2); font-family: var(--mono); font-size: 11.5px; }
@@ -1097,14 +1105,14 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     .warning-box {
       border: 1px solid var(--amber-border);
       background: var(--amber-soft);
-      color: #ffd573;
+      color: var(--warn-ink);
     }
     .warning-box::before {
       content: "WARN";
       flex: none;
       padding: 1px 5px;
       background: var(--amber);
-      color: var(--flap);
+      color: var(--btn-dark-ink);
       font-size: 9.5px;
       font-weight: 800;
       border-radius: 2px;
@@ -1112,14 +1120,14 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     .ok-box {
       border: 1px solid var(--green-border);
       background: var(--green-soft);
-      color: #8ce9a4;
+      color: var(--ok-ink);
     }
     .ok-box::before {
       content: "OK";
       flex: none;
       padding: 1px 6px;
       background: var(--green);
-      color: var(--flap);
+      color: #fff;
       font-size: 9.5px;
       font-weight: 800;
       border-radius: 2px;
@@ -1167,7 +1175,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-size: 28px;
       font-weight: 800;
       letter-spacing: 0.03em;
-      color: var(--amber);
+      color: var(--amber-ink);
       line-height: 1.05;
       font-variant-numeric: tabular-nums;
     }
@@ -1218,7 +1226,9 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-size: 18px;
       font-weight: 800;
       letter-spacing: 0.08em;
-      color: var(--amber);
+      background: var(--badge-bg);
+      color: var(--badge-ink);
+      border-color: var(--line-strong);
     }
     .board-channel {
       font-family: var(--display);
@@ -1232,7 +1242,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-family: var(--mono);
       font-size: 12px;
       font-weight: 700;
-      color: var(--amber);
+      color: var(--amber-ink);
     }
     .board-note { color: var(--muted); font-size: 13.5px; }
 
@@ -1258,11 +1268,11 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     .track-scale span { position: absolute; transform: translateX(-50%); }
     .track-scale span:first-child { transform: none; }
     .track-scale span:last-child { transform: translateX(-100%); }
-    .cliff { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--amber); transform: rotate(45deg); }
-    .cliff-label { position: absolute; top: 0; color: var(--amber); font: 700 10px var(--mono); white-space: nowrap; transform: translateX(-50%); }
+    .cliff { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--amber-ink); transform: rotate(45deg); }
+    .cliff-label { position: absolute; top: 0; color: var(--amber-ink); font: 700 10px var(--mono); white-space: nowrap; transform: translateX(-50%); }
     .cliff-label.below { top: auto; bottom: -2px; }
     .your-price { position: absolute; z-index: 1; top: 14px; bottom: 6px; width: 2px; margin-left: -1px; background: var(--green); }
-    .your-price span { position: absolute; top: 100%; left: 50%; padding: 2px 6px; margin-top: 2px; border-radius: 2px; color: var(--flap); background: var(--green); font-family: var(--mono); font-size: 10px; font-weight: 800; white-space: nowrap; transform: translateX(-50%); }
+    .your-price span { position: absolute; top: 100%; left: 50%; padding: 2px 6px; margin-top: 2px; border-radius: 2px; color: #fff; background: var(--green); font-family: var(--mono); font-size: 10px; font-weight: 800; white-space: nowrap; transform: translateX(-50%); }
 
     /* Workflow Index Rows (Replaces Generic Card Grid) */
     .surface-board {
@@ -1290,7 +1300,8 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: var(--amber);
+      background: var(--badge-bg);
+      color: var(--badge-ink);
     }
     .surface-row h3 {
       font-family: var(--display);
@@ -1305,14 +1316,14 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-family: var(--mono);
       font-size: 12px;
       font-weight: 700;
-      color: var(--amber);
+      color: var(--amber-ink);
       white-space: nowrap;
       padding: 8px 12px;
       border: 1px solid var(--line-strong);
       border-radius: 2px;
       background: var(--chassis-2);
     }
-    .surface-row a.more:hover { border-color: var(--amber); text-decoration: none; }
+    .surface-row a.more:hover { border-color: var(--amber-ink); text-decoration: none; }
 
     /* Developer & MCP Terminal */
     .integration {
@@ -1336,7 +1347,7 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-size: 12px;
       min-width: 0;
     }
-    .integration-list code { color: var(--amber); font-weight: 700; overflow-wrap: anywhere; }
+    .integration-list code { color: var(--amber-ink); font-weight: 700; overflow-wrap: anywhere; }
     .integration-list li > span:last-child { color: var(--muted); font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
     .integration-code { display: inline-flex; gap: 4px; flex-wrap: wrap; min-width: 0; }
 
@@ -1369,14 +1380,14 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
     }
     .tab:hover { color: var(--ink); }
     .tab[aria-selected="true"] {
-      color: var(--flap);
+      color: var(--btn-dark-ink);
       background: var(--amber);
       border-color: var(--amber);
     }
     .code-panel {
-      border: 1px solid var(--line-strong);
+      border: 1px solid var(--code-line);
       border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-      background: var(--flap);
+      background: var(--code-bg);
       overflow: hidden;
     }
     .code-toolbar {
@@ -1385,25 +1396,25 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       justify-content: space-between;
       gap: 10px;
       padding: 10px 16px;
-      background: var(--chassis-2);
-      border-bottom: 1px solid var(--line);
-      color: var(--muted);
+      background: var(--code-bar);
+      border-bottom: 1px solid var(--code-line);
+      color: var(--code-muted);
       font-family: var(--mono);
       font-size: 11px;
     }
     .code-toolbar button {
       min-height: 30px;
       padding: 4px 10px;
-      border: 1px solid var(--amber-border);
+      border: 1px solid rgba(255, 176, 0, 0.5);
       border-radius: 2px;
-      background: var(--amber-soft);
+      background: rgba(255, 176, 0, 0.14);
       color: var(--amber);
       cursor: pointer;
       font-family: var(--mono);
       font-size: 11px;
       font-weight: 700;
     }
-    .code-toolbar button:hover { background: var(--amber); color: var(--flap); }
+    .code-toolbar button:hover { background: var(--amber); color: var(--btn-dark-ink); }
     .code-panel pre { border: 0; border-radius: 0; }
     .code-panel[hidden] { display: none; }
 
@@ -1437,16 +1448,16 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
-    .plan.popular .plan-tag { background: var(--amber); color: var(--flap); border-color: var(--amber); }
+    .plan.popular .plan-tag { background: var(--amber); color: var(--btn-dark-ink); border-color: var(--amber); }
     .plan h3 { font-family: var(--display); font-size: 26px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
     .plan p { margin: 0; color: var(--muted); font-size: 13.5px; }
     .price { display: flex; align-items: baseline; gap: 8px; padding-block: 8px; border-block: 1px solid var(--line); }
     .price strong { font-family: var(--display); font-size: 44px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); line-height: 1; font-variant-numeric: tabular-nums; }
-    .plan.popular .price strong { color: var(--amber); }
+    .plan.popular .price strong { color: var(--amber-ink); }
     .price span { color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 600; }
     .plan ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; flex: 1; }
     .plan li { display: flex; gap: 8px; color: var(--ink-2); font-size: 13px; }
-    .plan li::before { content: "▪"; color: var(--amber); font-weight: 900; }
+    .plan li::before { content: "▪"; color: var(--amber-ink); font-weight: 900; }
     .checkout-form, .cn-checkout-form { display: grid; gap: 9px; margin-top: 8px; }
     .checkout-form input, .cn-checkout-form input, .cn-claim-form input {
       width: 100%;
@@ -1460,9 +1471,9 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       font-size: 13.5px;
     }
     .plan.popular input { background: var(--chassis-2); }
-    .checkout-form input:focus, .cn-checkout-form input:focus, .cn-claim-form input:focus { border-color: var(--amber); outline: 2px solid var(--amber-soft); }
+    .checkout-form input:focus, .cn-checkout-form input:focus, .cn-claim-form input:focus { border-color: var(--amber-ink); outline: 2px solid var(--amber-soft); }
     .plan .button { width: 100%; }
-    .checkout-status { min-height: 16px; color: var(--amber); font-family: var(--mono); font-size: 11px; }
+    .checkout-status { min-height: 16px; color: var(--amber-ink); font-family: var(--mono); font-size: 11px; }
     .pricing-foot { margin: 20px 0 0; font-family: var(--mono); font-size: 13px; }
 
     .cn-claim-box {
@@ -1742,7 +1753,7 @@ export function renderLocalizedLandingHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#141619" />
+  <meta name="theme-color" content="#f4f2ec" />
   <title>${escapeHtml(og.title)}</title>
   <meta name="description" content="${escapeHtml(og.description)}" />
   <meta property="og:title" content="${escapeHtml(og.title)}" />
@@ -1756,6 +1767,7 @@ export function renderLocalizedLandingHtml(
   <link rel="alternate" hreflang="zh-CN" href="/cn" />
   ${FONT_LINKS_HTML}
   <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(BRAND_MARK_SVG.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" '))}" />
+  ${THEME_INIT_SCRIPT}
   <style>${BASE_CSS}${PAGE_CSS}</style>
 </head>
 <body>
@@ -1773,11 +1785,14 @@ export function renderLocalizedLandingHtml(
         <a href="/sheets">${escapeHtml(copy.navSheets)}</a>
         <a href="${pricingHref}">${escapeHtml(copy.navPricing)}</a>
       </nav>
-      <span class="lang-switch" aria-label="Language">
-        <a href="/" class="${locale === 'en' ? 'active-lang' : ''}" hreflang="en">EN</a>
-        <a href="/pt" class="${locale === 'pt' ? 'active-lang' : ''}" hreflang="pt-BR">PT</a>
-        <a href="/cn" class="${locale === 'cn' ? 'active-lang' : ''}" hreflang="zh-CN">中文</a>
-      </span>
+      <div class="nav-controls">
+        <span class="lang-switch" aria-label="Language">
+          <a href="/" class="${locale === 'en' ? 'active-lang' : ''}" hreflang="en">EN</a>
+          <a href="/pt" class="${locale === 'pt' ? 'active-lang' : ''}" hreflang="pt-BR">PT</a>
+          <a href="/cn" class="${locale === 'cn' ? 'active-lang' : ''}" hreflang="zh-CN">中文</a>
+        </span>
+        ${THEME_TOGGLE_HTML}
+      </div>
       <a class="nav-cta" href="${pricingHref}">${escapeHtml(copy.ctaPricing)}</a>
     </div>
   </header>
@@ -2393,6 +2408,7 @@ export function renderLocalizedLandingHtml(
       runDemoCalculation();
     })();
   </script>
+  ${THEME_TOGGLE_SCRIPT}
 </body>
 </html>`;
 }

@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_USD_BRL_FALLBACK, evaluateLandedCost, parseLandedCostRequest } from '../tax-engine.ts';
 import type { BrazilUfCode, MarketplaceChannel } from '../types.ts';
-import { BASE_CSS, BRAND_MARK_SVG, FONT_LINKS_HTML, escapeHtml } from './theme.ts';
+import {
+  BASE_CSS,
+  BRAND_MARK_SVG,
+  FONT_LINKS_HTML,
+  THEME_INIT_SCRIPT,
+  THEME_TOGGLE_HTML,
+  THEME_TOGGLE_SCRIPT,
+  escapeHtml,
+} from './theme.ts';
 
 let cachedAppsScript: string | null = null;
 
@@ -111,30 +119,30 @@ const SHEETS_CSS = `
     .sheet-bar .file { font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; }
     .formula-bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; background: var(--bg-deep); }
     .formula-bar .ref { color: var(--muted); min-width: 26px; font-weight: 700; }
-    .formula-bar .fx { font-weight: 800; color: var(--amber); }
+    .formula-bar .fx { font-weight: 800; color: var(--amber-ink); }
     .formula-bar code { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .formula-bar code b { color: var(--amber); }
+    .formula-bar code b { color: var(--amber-ink); }
     .grid-scroll { overflow-x: auto; scrollbar-gutter: stable; }
     .grid { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
     .grid th, .grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-    .grid thead th { background: var(--chassis-2); color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 10.5px; text-align: center; }
-    .grid tbody th { background: var(--chassis-2); color: var(--muted); font-family: var(--mono); font-weight: 700; text-align: center; }
-    .grid .col-head td { font-family: var(--mono); font-weight: 700; color: var(--ink); background: var(--chassis-3); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.05em; }
+    .grid thead th { background: var(--chassis-3); color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 10.5px; text-align: center; }
+    .grid tbody th { background: var(--chassis-3); color: var(--muted); font-family: var(--mono); font-weight: 700; text-align: center; }
+    .grid .col-head td { font-family: var(--mono); font-weight: 700; color: var(--ink); background: var(--bg-deep); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.05em; }
     .grid td { color: var(--ink-2); }
     .grid td.n { text-align: right; font-family: var(--mono); }
     .grid td.out { color: var(--green); font-family: var(--mono); font-size: 11px; }
-    .grid td.warn { color: var(--amber); background: var(--amber-soft); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+    .grid td.warn { color: var(--warn-ink); background: var(--amber-soft); font-family: var(--mono); font-size: 11px; font-weight: 700; }
     .grid td.ok { color: var(--muted); font-family: var(--mono); font-size: 11px; }
-    .grid td.selected { box-shadow: inset 0 0 0 2px var(--amber); background: var(--amber-soft); color: var(--ink); font-weight: 700; }
+    .grid td.selected { box-shadow: inset 0 0 0 2px var(--amber-ink); background: var(--amber-soft); color: var(--ink); font-weight: 700; }
 
     /* Horizontal Setup Steps Board */
     .steps { border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--flap); overflow: hidden; }
     .step { display: grid; grid-template-columns: 64px 220px minmax(0, 1fr); gap: 18px; align-items: center; padding: 18px 20px; border-bottom: 1px solid var(--line); }
     .step:last-child { border-bottom: 0; }
-    .step-num { justify-content: center; width: 44px; height: 40px; font-family: var(--display); font-size: 22px; font-weight: 800; color: var(--amber); }
+    .step-num { justify-content: center; width: 44px; height: 40px; font-family: var(--display); font-size: 22px; font-weight: 800; background: var(--badge-bg); color: var(--badge-ink); }
     .step h3 { margin: 0; font-family: var(--display); font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink); }
     .step p { margin: 0; color: var(--muted); font-size: 14px; }
-    .step code, .panel code { font-size: 12px; background: var(--chassis-3); color: var(--amber); padding: 2px 6px; border-radius: 2px; overflow-wrap: anywhere; }
+    .step code, .panel code { font-size: 12px; background: var(--chassis-3); color: var(--amber-ink); padding: 2px 6px; border-radius: 2px; overflow-wrap: anywhere; }
 
     .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
     .panel { padding: 24px; }
@@ -145,15 +153,15 @@ const SHEETS_CSS = `
     .formula-table th, .formula-table td { padding: 12px 10px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
     .formula-table th { color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; }
     .formula-table td code { background: none; padding: 0; font-size: 12px; color: var(--ink-2); }
-    .formula-table td:first-child code { color: var(--amber); font-weight: 700; }
+    .formula-table td:first-child code { color: var(--amber-ink); font-weight: 700; }
     .panel pre.code { font-size: 12px; }
-    .panel pre.code code { background: none; padding: 0; font-size: inherit; color: var(--ink-2); }
+    .panel pre.code code { background: none; padding: 0; font-size: inherit; color: var(--code-ink); }
 
     .script-section { background: var(--bg-deep); border-top: 1px solid var(--line-strong); }
     .script-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
     .script-head h2 { margin: 0; font-family: var(--display); font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; font-size: clamp(24px, 3vw, 34px); color: var(--ink); }
     .script-head .file { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .script-section pre.code { max-height: 480px; background: var(--flap); border-color: var(--line-strong); }
+    .script-section pre.code { max-height: 480px; background: var(--code-bg); border-color: var(--code-line); }
 
     @media (max-width: 980px) {
       .hero-grid, .split { grid-template-columns: minmax(0, 1fr); }
@@ -188,7 +196,7 @@ export function renderSheetsHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#141619" />
+  <meta name="theme-color" content="#f4f2ec" />
   <title>Free Google Sheets &amp; Feishu Add-in — Brazil Trade Intel</title>
   <meta name="description" content="Drop =BR_LANDED_COST() and =BR_CLIFF_ALERT() directly into Google Sheets or Feishu/Lark. 10 free calculations per month, zero login, Lei 15.502/2026 &amp; 27 UFs." />
   <meta property="og:title" content="Free Google Sheets Formula for Brazil 2026 Taxes — Brazil Trade Intel" />
@@ -196,6 +204,7 @@ export function renderSheetsHtml(): string {
   <meta name="twitter:card" content="summary" />
   ${FONT_LINKS_HTML}
   <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(BRAND_MARK_SVG.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" '))}" />
+  ${THEME_INIT_SCRIPT}
   <style>${BASE_CSS}${SHEETS_CSS}</style>
 </head>
 <body>
@@ -211,6 +220,7 @@ export function renderSheetsHtml(): string {
           <a href="/pt" hreflang="pt-BR">PT-BR</a>
           <a href="/cn" hreflang="zh-CN">中文</a>
         </span>
+        ${THEME_TOGGLE_HTML}
       </nav>
     </div>
   </header>
@@ -395,6 +405,7 @@ export function renderSheetsHtml(): string {
       document.getElementById('copy-script-btn-2').addEventListener('click', copyScript);
     })();
   </script>
+  ${THEME_TOGGLE_SCRIPT}
 </body>
 </html>`;
 }

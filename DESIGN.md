@@ -7,7 +7,11 @@ seed: seed:51675abce0a8050d
 
 ## Visual World
 
-**Split-Flap Concourse (`Departure Board`)** — an international freight & customs departure board engineered for cross-border sellers pricing SKUs into Brazil under Lei 15.502/2026. Brushed anodized steel chassis (`#141619`, `#1C1F24`), matte-black split-flap readout cells (`#0B0B0D`) with horizontal hinge seams, painted warm-white condensed display and tabular numerals (`#F2F2F2`), delay-amber (`#FFB000`) for primary actions and $50 tax cliff / fee-tier jump alerts, signal-green (`#30D158`) for profitable routes, and cancel-red (`#FF5459`) for negative margins.
+**Split-Flap Concourse (`Departure Board`)** — dual-mode international freight & customs departure board engineered for cross-border sellers pricing SKUs into Brazil under Lei 15.502/2026:
+
+- **Daylight Concourse (Default, `:root`)**: Warm architectural stone ground (`#F4F2EC`), sunlit white panels (`#FFFFFF`), recessed warm readout tray (`#EBE7DC`), crisp charcoal ink (`#141619`), deep ochre/amber text (`#8F5300`) with `#FFB000` primary switches, signal green (`#117A37`), and crimson (`#C62828`).
+- **Night Concourse (Toggle, `html[data-theme="dark"]`)**: Brushed anodized steel chassis (`#141619`, `#1C1F24`), matte-black split-flap readout cells (`#0B0B0D`) with horizontal hinge seams, warm-white numerals (`#F2F2F2`), delay-amber (`#FFB000`), signal-green (`#30D158`), and cancel-red (`#FF5459`).
+- **Instant Theme Switch**: `[data-theme-toggle]` button in the top navigation rail across `/`, `/pt`, `/cn`, `/sheets`, and all 39 SEO pages, persisted in `localStorage` (`bti_theme`) with zero-FOUC `<head>` hydration.
 
 ## Color Tokens (`src/web/theme.ts`)
 

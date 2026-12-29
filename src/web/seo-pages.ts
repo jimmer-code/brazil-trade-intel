@@ -16,7 +16,15 @@ import {
   type MarketplaceChannel,
   type TaxRegime,
 } from '../types.ts';
-import { BASE_CSS, BRAND_MARK_SVG, FONT_LINKS_HTML, escapeHtml } from './theme.ts';
+import {
+  BASE_CSS,
+  BRAND_MARK_SVG,
+  FONT_LINKS_HTML,
+  THEME_INIT_SCRIPT,
+  THEME_TOGGLE_HTML,
+  THEME_TOGGLE_SCRIPT,
+  escapeHtml,
+} from './theme.ts';
 
 export type SeoLocale = 'pt' | 'cn' | 'en';
 
@@ -1126,7 +1134,7 @@ const SEO_CSS = `
       padding: 13px 15px; display: flex; flex-direction: column; gap: 3px;
     }
     .state-kpi .lbl { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-    .state-kpi .val { font-family: var(--display); font-size: 30px; font-weight: 800; color: var(--amber); line-height: 1.05; }
+    .state-kpi .val { font-family: var(--display); font-size: 30px; font-weight: 800; color: var(--amber-ink); line-height: 1.05; }
     .state-kpi .sub { font-family: var(--mono); font-size: 11px; color: var(--subtle); }
 
     .calc-card { overflow: hidden; scroll-margin-top: 84px; background: var(--chassis-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
@@ -1148,23 +1156,23 @@ const SEO_CSS = `
     .error-msg { color: var(--red); font-family: var(--mono); font-size: 12px; font-weight: 700; margin-top: 8px; }
     .error-msg:empty { display: none; }
 
-    .calc-out { background: #0f1114; color: var(--ink); padding: 18px 20px; border-top: 1px solid var(--line-strong); }
+    .calc-out { background: var(--readout-bg); color: var(--ink); padding: 18px 20px; border-top: 1px solid var(--line-strong); }
     .out-label { font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
     .out-top { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
     .out-big { font-family: var(--display); font-size: clamp(34px, 4.2vw, 46px); font-weight: 800; line-height: 1; color: var(--ink); margin-top: 4px; }
     .out-sub { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 4px; }
     .regime-box { text-align: right; }
-    .regime-value { display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: 2px; background: var(--amber); color: var(--flap); font-family: var(--mono); font-weight: 800; font-size: 12px; text-transform: uppercase; }
+    .regime-value { display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: 2px; background: var(--amber); color: var(--btn-dark-ink); font-family: var(--mono); font-weight: 800; font-size: 12px; text-transform: uppercase; }
     .out-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-    .metric { background: var(--flap); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; }
+    .metric { background: var(--flap); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 12px 14px; }
     .metric-value { font-family: var(--display); font-size: 24px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; color: var(--ink); }
     .metric-value.pos { color: var(--green); }
     .metric-value.neg { color: var(--red); }
     .metric-sub { font-family: var(--mono); font-size: 11px; color: var(--subtle); margin-top: 2px; }
     #res-warnings { margin-top: 12px; display: grid; gap: 6px; }
-    .warning-box { display: flex; gap: 8px; padding: 9px 11px; border-radius: var(--radius-sm); background: var(--amber-soft); border: 1px solid var(--amber-border); color: #ffd573; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; }
-    .warning-box::before { content: "WARN"; flex: none; padding: 1px 5px; border-radius: 2px; background: var(--amber); color: var(--flap); font-weight: 800; font-size: 9.5px; align-self: flex-start; }
-    .ok-box { padding: 9px 11px; border-radius: var(--radius-sm); background: var(--green-soft); border: 1px solid var(--green-border); color: #8ce9a4; font-family: var(--mono); font-size: 11.5px; }
+    .warning-box { display: flex; gap: 8px; padding: 9px 11px; border-radius: var(--radius-sm); background: var(--amber-soft); border: 1px solid var(--amber-border); color: var(--warn-ink); font-family: var(--mono); font-size: 11.5px; line-height: 1.45; }
+    .warning-box::before { content: "WARN"; flex: none; padding: 1px 5px; border-radius: 2px; background: var(--amber); color: var(--btn-dark-ink); font-weight: 800; font-size: 9.5px; align-self: flex-start; }
+    .ok-box { padding: 9px 11px; border-radius: var(--radius-sm); background: var(--green-soft); border: 1px solid var(--green-border); color: var(--ok-ink); font-family: var(--mono); font-size: 11.5px; }
 
     .cta-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
     .cta-card { background: var(--flap); border: 1px solid var(--line-strong); border-radius: var(--radius-md); padding: 18px 20px; display: flex; flex-direction: column; gap: 7px; }
@@ -1235,7 +1243,7 @@ const SEO_CSS = `
       display: inline-block; padding: 3px 8px; border-radius: 2px;
       background: var(--green-soft); border: 1px solid var(--green-border); color: var(--green); font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase;
     }
-    .best-badge.formal { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+    .best-badge.formal { background: var(--amber-soft); border-color: var(--amber-border); color: var(--warn-ink); }
 
     @container (width < 600px) {
       .tier-table, .tier-table caption, .tier-table thead, .tier-table tbody, .tier-table tr, .tier-table th, .tier-table td {
@@ -1315,7 +1323,7 @@ const SEO_CSS = `
       inline-size: 1em;
       block-size: 1em;
       flex-shrink: 0;
-      background-color: var(--amber);
+      background-color: var(--amber-ink);
       -webkit-mask: url("${CHEVRON_SVG_DATA}") no-repeat center / contain;
       mask: url("${CHEVRON_SVG_DATA}") no-repeat center / contain;
       rotate: -90deg;
@@ -1350,8 +1358,8 @@ const SEO_CSS = `
       background: var(--flap); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
       color: var(--ink); transition: border-color 0.14s ease;
     }
-    .related-link:hover { border-color: var(--amber); text-decoration: none; }
-    .related-link strong { font-size: 14px; color: var(--amber); }
+    .related-link:hover { border-color: var(--amber-ink); text-decoration: none; }
+    .related-link strong { font-size: 14px; color: var(--amber-ink); }
     .related-link span { font-family: var(--mono); font-size: 11px; color: var(--subtle); text-transform: uppercase; }
 
     @media (max-width: 960px) {
@@ -1598,7 +1606,7 @@ export function renderSeoPageHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#141619" />
+  <meta name="theme-color" content="#f4f2ec" />
   <title>${escapeHtml(spec.title)}</title>
   <meta name="description" content="${escapeHtml(spec.metaDescription)}" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
@@ -1614,6 +1622,7 @@ export function renderSeoPageHtml(
   <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(BRAND_MARK_SVG.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" '))}" />
   <script type="application/ld+json">${safeJsonLd(softwareAppSchema)}</script>
   <script type="application/ld+json">${safeJsonLd(faqSchema)}</script>
+  ${THEME_INIT_SCRIPT}
   <style>${BASE_CSS}${SEO_CSS}</style>
 </head>
 <body>
@@ -1629,6 +1638,7 @@ export function renderSeoPageHtml(
           <a href="/pt" class="${spec.locale === 'pt' ? 'active-lang' : ''}" hreflang="pt-BR">PT</a>
           <a href="/cn" class="${spec.locale === 'cn' ? 'active-lang' : ''}" hreflang="zh-CN">中文</a>
         </span>
+        ${THEME_TOGGLE_HTML}
       </nav>
     </div>
   </header>
@@ -1903,6 +1913,7 @@ export function renderSeoPageHtml(
       });
     })();
   </script>
+  ${THEME_TOGGLE_SCRIPT}
 </body>
 </html>`;
 }
