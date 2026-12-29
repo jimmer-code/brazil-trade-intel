@@ -24,13 +24,13 @@ export const PLANS: Readonly<Record<PlanCode, PlanDefinition>> = {
     billing: 'one_time',
     credits: 1000,
     creditsLabel: '1,000 credits (never expires)',
-    description: 'Pay-as-you-go pack for cross-border sellers testing SKUs and marketplace margins.',
+    description: 'No coding needed — unlock 1,000 web calculator runs, Google Sheets formulas, plus REST & MCP API (never expires).',
     envVar: 'CREEM_PRODUCT_STARTER',
     features: [
-      '1,000 API & MCP credits',
-      'Credits never expire',
-      '2026 Remessa Conforme & formal import engine',
-      'All 27 Brazilian UFs + 4 marketplace fee cliffs',
+      '1,000 web calculator & Google Sheets runs (no coding required)',
+      'Credits never expire — pay $19 once, use anytime',
+      '2026 Remessa Conforme & formal import tax engine',
+      'All 27 Brazilian UFs + 4 marketplace fee cliffs + API/MCP',
     ],
   },
   pro_monthly: {

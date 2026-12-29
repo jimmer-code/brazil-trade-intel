@@ -1540,6 +1540,85 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       .metric:last-child { grid-column: 1 / -1; }
       .regime-switches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
+    /* 429 inline conversion card + no-code web Key unlock bar */
+    .paywall-card {
+      margin-top: 12px;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1.5px solid var(--accent, #0f766e);
+      background: var(--surface, #fff);
+      display: grid;
+      gap: 10px;
+    }
+    .paywall-card.hidden { display: none; }
+    .paywall-card h4 { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink, #111); }
+    .paywall-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted, #4b5563); }
+    .paywall-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+    .paywall-row input {
+      min-width: 0;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border, #d1d5db);
+      background: var(--bg, #f9fafb);
+      color: var(--ink, #111);
+      font-size: 14px;
+    }
+    .paywall-status { font-size: 12.5px; color: var(--muted, #4b5563); min-height: 1em; }
+    .web-key-bar {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border, #d1d5db);
+      display: grid;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted, #4b5563);
+    }
+    .web-key-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .web-key-link {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--accent, #0f766e);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .web-key-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: var(--accent, #047857);
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .web-key-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .web-key-form.hidden { display: none; }
+    .web-key-form input {
+      min-width: 0;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border, #d1d5db);
+      background: var(--bg, #f9fafb);
+      color: var(--ink, #111);
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    @media (max-width: 520px) {
+      .paywall-row, .web-key-form { grid-template-columns: 1fr; }
+    }
 `;
 
 export interface LandingRenderOptions {
@@ -1887,6 +1966,25 @@ export function renderLocalizedLandingHtml(
                 <span id="share-status" class="share-status" aria-live="polite"></span>
               </div>
               <div class="status" id="calc-error" role="alert"></div>
+              <div class="paywall-card hidden" id="paywall-card" role="region" aria-live="polite">
+                <h4>${locale === 'cn' ? '今日 5 次免费试算已用完' : locale === 'pt' ? 'Limite diário de 5 cálculos grátis atingido' : 'Daily limit of 5 free calculations reached'}</h4>
+                <p>${locale === 'cn' ? '$19 一次性解锁 1,000 次（永不过期）— 无需写代码，网页计算器 + Google Sheets 表格 + API 通用。' : locale === 'pt' ? 'Desbloqueie 1.000 cálculos por US$ 19 (sem expirar) — sem código, válido na calculadora web, Google Sheets e API.' : 'Unlock 1,000 runs for $19 one-time (never expires) — no coding needed, works in this web calculator, Google Sheets, and API.'}</p>
+                <div class="paywall-row">
+                  <input id="paywall-email" type="email" placeholder="${locale === 'cn' ? '输入接收通行证 Key 的邮箱' : locale === 'pt' ? 'Seu e-mail para receber a chave' : 'Email to receive your pass key'}" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                  <button type="button" class="button primary" id="paywall-buy-btn">${locale === 'cn' ? '解锁 1,000 次 · $19' : locale === 'pt' ? 'Desbloquear 1.000 · $19' : 'Unlock 1,000 runs · $19'}</button>
+                </div>
+                <div class="paywall-status" id="paywall-status" aria-live="polite"></div>
+              </div>
+              <div class="web-key-bar" id="web-key-bar">
+                <div class="web-key-toggle">
+                  <span id="web-key-state">${locale === 'cn' ? '免费试算：5 次/天（免注册）' : locale === 'pt' ? 'Grátis: 5 cálculos/dia (sem cadastro)' : 'Free demo: 5 runs/day (no sign-up)'}</span>
+                  <button type="button" class="web-key-link" id="web-key-toggle-btn">${locale === 'cn' ? '已有通行证 Key？粘贴解锁' : locale === 'pt' ? 'Já tem uma chave? Desbloquear' : 'Have a pass key? Unlock'}</button>
+                </div>
+                <div class="web-key-form hidden" id="web-key-form">
+                  <input id="web-key-input" type="password" placeholder="bti_live_..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                  <button type="button" class="button secondary" id="web-key-save-btn">${locale === 'cn' ? '启用 Key' : locale === 'pt' ? 'Ativar' : 'Activate'}</button>
+                </div>
+              </div>
               <div class="calc-note"><span class="mono">${escapeHtml(copy.rateNote)}</span><span>USD/BRL ${locale === 'pt' ? 'R$ 5,68' : 'R$ 5.68'} / USD</span></div>
             </form>
 
@@ -2265,13 +2363,34 @@ export function renderLocalizedLandingHtml(
             };
 
         try {
-          var res = await fetch('/v1/demo/landed-cost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+          var savedKey = '';
+          try { savedKey = (localStorage.getItem('bti_web_api_key') || '').trim(); } catch (e) {}
+          var endpoint = savedKey ? '/v1/landed-cost' : '/v1/demo/landed-cost';
+          var reqHeaders = { 'content-type': 'application/json' };
+          if (savedKey) reqHeaders['x-api-key'] = savedKey;
+          var res = await fetch(endpoint, { method: 'POST', headers: reqHeaders, body: JSON.stringify(payload) });
           var data = await res.json();
+          var paywallCard = $('paywall-card');
           if (!res.ok) {
+            if (res.status === 429 && !savedKey) {
+              errEl.textContent = '';
+              if (paywallCard) paywallCard.classList.remove('hidden');
+              return;
+            }
+            if ((res.status === 401 || res.status === 403) && savedKey) {
+              errEl.textContent = ${locale === 'cn' ? "'通行证 Key 无效或已失效，请重新粘贴或清除后使用免费试算。'" : locale === 'pt' ? "'Chave inválida ou revogada. Verifique ou limpe para usar o modo grátis.'" : "'Pass key is invalid or revoked. Re-enter or clear it to use the free demo.'"};
+              if ($('web-key-form')) $('web-key-form').classList.remove('hidden');
+              return;
+            }
             errEl.textContent = (res.status === 429 && data.error === 'demo_daily_limit_reached')
               ? (data.message || T.rateLimited)
               : (res.status === 429 ? T.rateLimited : (data.message || data.error || fill(T.requestFailed, { status: res.status })));
             return;
+          }
+          if (paywallCard) paywallCard.classList.add('hidden');
+          var remHdr = res.headers.get('X-Credits-Remaining');
+          if (savedKey && remHdr !== null) {
+            syncWebKeyUi(Number(remHdr));
           }
           var lc = data.landedCost;
           var mp = lc.marketplaces && lc.marketplaces[0] ? lc.marketplaces[0] : null;
@@ -2359,6 +2478,87 @@ export function renderLocalizedLandingHtml(
           out.classList.remove('is-loading');
         }
       }
+
+      var KEY_STORAGE = 'bti_web_api_key';
+      function getSavedKey() {
+        try { return (localStorage.getItem(KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
+      }
+      function syncWebKeyUi(creditsRemaining) {
+        var stateEl = $('web-key-state');
+        var toggleBtn = $('web-key-toggle-btn');
+        var k = getSavedKey();
+        if (!stateEl || !toggleBtn) return;
+        if (k) {
+          var suffix = typeof creditsRemaining === 'number' && !isNaN(creditsRemaining)
+            ? (${locale === 'cn' ? "' · 剩余 ' + creditsRemaining + ' 次'" : locale === 'pt' ? "' · ' + creditsRemaining + ' créditos'" : "' · ' + creditsRemaining + ' credits left'"})
+            : '';
+          stateEl.innerHTML = '<span class="web-key-badge">' + (${locale === 'cn' ? "'通行证已解锁'" : locale === 'pt' ? "'Chave ativa'" : "'Pass key active'"}) + suffix + '</span>';
+          toggleBtn.textContent = ${locale === 'cn' ? "'更换 / 清除 Key'" : locale === 'pt' ? "'Alterar / limpar chave'" : "'Change / clear key'"};
+        } else {
+          stateEl.textContent = ${locale === 'cn' ? "'免费试算：5 次/天（免注册）'" : locale === 'pt' ? "'Grátis: 5 cálculos/dia (sem cadastro)'" : "'Free demo: 5 runs/day (no sign-up)'"};
+          toggleBtn.textContent = ${locale === 'cn' ? "'已有通行证 Key？粘贴解锁'" : locale === 'pt' ? "'Já tem uma chave? Desbloquear'" : "'Have a pass key? Unlock'"};
+        }
+      }
+      (function initWebKeyControls() {
+        var urlParams = new URLSearchParams(window.location.search);
+        var urlKey = (urlParams.get('key') || '').trim();
+        if (urlKey && urlKey.indexOf('bti_') === 0) {
+          try { localStorage.setItem(KEY_STORAGE, urlKey); } catch (e) {}
+          urlParams.delete('key');
+          var qs = urlParams.toString();
+          window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+        }
+        syncWebKeyUi();
+        var toggleBtn = $('web-key-toggle-btn');
+        var keyForm = $('web-key-form');
+        var keyInput = $('web-key-input');
+        var saveBtn = $('web-key-save-btn');
+        if (toggleBtn && keyForm) {
+          toggleBtn.addEventListener('click', function () {
+            if (getSavedKey() && keyForm.classList.contains('hidden')) {
+              if (keyInput) keyInput.value = '';
+            }
+            keyForm.classList.toggle('hidden');
+            if (!keyForm.classList.contains('hidden') && keyInput) keyInput.focus();
+          });
+        }
+        if (saveBtn && keyInput) {
+          saveBtn.addEventListener('click', function () {
+            var val = keyInput.value.trim();
+            try {
+              if (val) localStorage.setItem(KEY_STORAGE, val);
+              else localStorage.removeItem(KEY_STORAGE);
+            } catch (e) {}
+            if (keyForm) keyForm.classList.add('hidden');
+            if ($('paywall-card')) $('paywall-card').classList.add('hidden');
+            syncWebKeyUi();
+            runDemoCalculation();
+          });
+        }
+        var pwBuyBtn = $('paywall-buy-btn');
+        var pwEmail = $('paywall-email');
+        var pwStatus = $('paywall-status');
+        if (pwBuyBtn && pwEmail && pwStatus) {
+          pwBuyBtn.addEventListener('click', async function () {
+            var email = pwEmail.value.trim();
+            if (!email || !pwEmail.checkValidity()) {
+              pwStatus.textContent = ${locale === 'cn' ? "'请先输入有效邮箱，用于接收通行证 Key。'" : locale === 'pt' ? "'Digite um e-mail válido para receber sua chave.'" : "'Enter a valid email address to receive your pass key.'"};
+              pwEmail.focus();
+              return;
+            }
+            pwBuyBtn.disabled = true;
+            pwStatus.textContent = T.checkoutCreating;
+            try {
+              var p = { planCode: 'starter_credits', email: email };
+              if (affiliateRef) p.ref = affiliateRef;
+              var r = await fetch('/v1/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) });
+              var d = await r.json();
+              if (!r.ok) { pwStatus.textContent = d.message || d.error || fill(T.checkoutUnavailable, { status: r.status }); return; }
+              if (d.checkoutUrl) { pwStatus.textContent = fill(T.checkoutRedirect, { mode: d.mode }); window.location.href = d.checkoutUrl; }
+            } catch (e) { pwStatus.textContent = T.checkoutNetwork; } finally { pwBuyBtn.disabled = false; }
+          });
+        }
+      })();
 
       form.addEventListener('submit', function (ev) { ev.preventDefault(); runDemoCalculation(); });
 
