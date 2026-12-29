@@ -186,27 +186,17 @@ export const BASE_CSS = `
     .hidden { display: none !important; }
     .container, .wrap { width: min(1220px, calc(100% - 36px)); margin-inline: auto; }
 
-    /* Mechanical Split-Flap Cell */
+    /* Mechanical Split-Flap Cell (for single-row code/status badges only; never cuts through multi-line cards) */
     .flap-cell {
       position: relative;
       display: inline-flex;
       align-items: center;
-      background: linear-gradient(180deg, var(--flap-top) 0%, var(--flap-top) 49%, var(--flap-seam) 49.5%, var(--flap-seam) 51.5%, var(--flap-bot) 52%, var(--flap-bot) 100%);
+      background: linear-gradient(180deg, var(--flap-top) 0%, var(--flap-top) 49%, var(--flap-seam) 49.5%, var(--flap-seam) 51%, var(--flap-bot) 51.5%, var(--flap-bot) 100%);
       border: 1px solid var(--line-strong);
       border-radius: var(--radius-sm);
       box-shadow: var(--flap-shadow);
       color: var(--ink);
       font-variant-numeric: tabular-nums;
-    }
-    .flap-cell::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 50%;
-      height: 1px;
-      background: var(--flap-seam-line);
-      pointer-events: none;
     }
     @keyframes flapCascade {
       0% { transform: perspective(480px) rotateX(-55deg); opacity: 0.45; }

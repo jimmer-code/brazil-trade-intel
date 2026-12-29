@@ -961,6 +961,10 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       flex-direction: column;
       align-items: flex-start;
       gap: 5px;
+      background: var(--flap);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--flap-shadow);
     }
     .recommend {
       border-color: var(--amber-border);
@@ -1001,6 +1005,10 @@ const PAGE_CSS = `    /* Split-Flap Concourse layout for /, /pt, /cn */
       flex-direction: column;
       align-items: flex-start;
       gap: 4px;
+      background: var(--flap);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--flap-shadow);
     }
     .metric small {
       font-family: var(--mono);
@@ -1587,9 +1595,12 @@ export function renderLocalizedLandingHtml(
     : `FX: R$ ${DEFAULT_USD_BRL_FALLBACK.toFixed(2)} / USD`;
   const ssrMargin = initMp && typeof initMp.netMarginPct === 'number' ? `${initMp.netMarginPct.toFixed(1)}%` : '—';
   const ssrMarginCls = initMp && typeof initMp.netMarginPct === 'number' ? (initMp.netMarginPct >= 0 ? ' class="pos"' : ' class="neg"') : '';
-  const ssrProfit = initMp && typeof initMp.netProfitBrl === 'number' && typeof initMp.netProfitUsd === 'number'
-    ? `${copy.script.net} R$ ${initMp.netProfitBrl.toFixed(2)} / $${initMp.netProfitUsd.toFixed(2)}`
+  const ssrProfit = initMp && typeof initMp.netProfitBrl === 'number'
+    ? `R$ ${initMp.netProfitBrl.toFixed(2)}`
     : '—';
+  const ssrProfitSub = initMp && typeof initMp.netProfitUsd === 'number'
+    ? `≈ $${initMp.netProfitUsd.toFixed(2)} · ${copy.resProfitPlaceholder}`
+    : copy.resProfitPlaceholder;
   const ssrBreakEven = initMp && typeof initMp.breakEvenRetailPriceBrl === 'number'
     ? `R$ ${initMp.breakEvenRetailPriceBrl.toFixed(2)}`
     : '—';
@@ -1879,15 +1890,15 @@ export function renderLocalizedLandingHtml(
             </form>
 
             <section class="calc-result" id="calc-results" aria-live="polite" aria-label="${escapeHtml(copy.resLandedLabel)}">
-              <div class="result-kicker"><strong>${escapeHtml(copy.resRegimeLabel)}</strong><span id="result-freshness">${escapeHtml(copy.calcLead)}</span></div>
+              <div class="result-kicker"><strong>${locale === 'cn' ? '实时测算结果' : locale === 'pt' ? 'Resultado ao vivo' : 'Live readout'}</strong><span id="result-freshness">${escapeHtml(copy.calcLead)}</span></div>
               <div class="result-lead">
-                <div class="recommend flap-cell"><small>${escapeHtml(copy.resRegimeLabel)}</small><strong id="res-regime">${escapeHtml(ssrRegime)}</strong><p id="res-savings">${escapeHtml(ssrSavings)}</p></div>
-                <div class="active-cost flap-cell"><small>${escapeHtml(copy.resLandedLabel)}</small><strong id="res-landed-usd">${escapeHtml(ssrLandedUsd)}</strong><span id="res-landed-brl">${escapeHtml(ssrLandedBrl)}</span></div>
+                <div class="recommend readout-tile"><small>${escapeHtml(copy.resRegimeLabel)}</small><strong id="res-regime">${escapeHtml(ssrRegime)}</strong><p id="res-savings">${escapeHtml(ssrSavings)}</p></div>
+                <div class="active-cost readout-tile"><small>${escapeHtml(copy.resLandedLabel)}</small><strong id="res-landed-usd">${escapeHtml(ssrLandedUsd)}</strong><span id="res-landed-brl">${escapeHtml(ssrLandedBrl)}</span></div>
               </div>
               <div class="metric-grid">
-                <div class="metric flap-cell"><small>${escapeHtml(copy.resMarginLabel)}</small><strong id="res-margin"${ssrMarginCls}>${escapeHtml(ssrMargin)}</strong><span>${escapeHtml(copy.resProfitPlaceholder)}</span></div>
-                <div class="metric flap-cell"><small>${locale === 'cn' ? '净利润' : locale === 'pt' ? 'Lucro líquido' : 'Net profit'}</small><strong id="res-profit">${escapeHtml(ssrProfit)}</strong><span>${escapeHtml(copy.resProfitPlaceholder)}</span></div>
-                <div class="metric flap-cell"><small>${escapeHtml(copy.resBreakEvenLabel)}</small><strong id="res-breakeven">${escapeHtml(ssrBreakEven)}</strong><span id="res-fees">${escapeHtml(ssrFees)}</span></div>
+                <div class="metric readout-tile"><small>${escapeHtml(copy.resMarginLabel)}</small><strong id="res-margin"${ssrMarginCls}>${escapeHtml(ssrMargin)}</strong><span>${escapeHtml(copy.resProfitPlaceholder)}</span></div>
+                <div class="metric readout-tile"><small>${locale === 'cn' ? '净利润' : locale === 'pt' ? 'Lucro líquido' : 'Net profit'}</small><strong id="res-profit">${escapeHtml(ssrProfit)}</strong><span id="res-profit-sub">${escapeHtml(ssrProfitSub)}</span></div>
+                <div class="metric readout-tile"><small>${escapeHtml(copy.resBreakEvenLabel)}</small><strong id="res-breakeven">${escapeHtml(ssrBreakEven)}</strong><span id="res-fees">${escapeHtml(ssrFees)}</span></div>
               </div>
               <div class="compare" aria-label="${escapeHtml(copy.resCompareLabel)}">
                 <div class="compare-head"><span>${escapeHtml(copy.thRegime)}</span><span>${escapeHtml(copy.thTotalTaxes)}</span><span>${escapeHtml(copy.thLanded)}</span></div>
@@ -2147,7 +2158,7 @@ export function renderLocalizedLandingHtml(
       var cliffLamp = $('cliff-lamp');
       var regimeBtns = Array.prototype.slice.call(document.querySelectorAll('.regime-sw'));
       var presetBtns = Array.prototype.slice.call(document.querySelectorAll('.preset-btn'));
-      var flapTiles = Array.prototype.slice.call(document.querySelectorAll('#calc-results .flap-cell'));
+      var flapTiles = Array.prototype.slice.call(document.querySelectorAll('#calc-results .readout-tile'));
       var sliderTimer = null;
 
       function triggerFlapFlip() {
@@ -2283,7 +2294,9 @@ export function renderLocalizedLandingHtml(
           if (mp) {
             marginEl.textContent = fmtPct(mp.netMarginPct);
             marginEl.classList.add(mp.netMarginPct >= 0 ? 'pos' : 'neg');
-            $('res-profit').textContent = T.net + ' ' + fmtBrl(mp.netProfitBrl) + ' / ' + fmtUsd(mp.netProfitUsd);
+            $('res-profit').textContent = fmtBrl(mp.netProfitBrl);
+            var profitSubEl = $('res-profit-sub');
+            if (profitSubEl) profitSubEl.textContent = '≈ ' + fmtUsd(mp.netProfitUsd) + ' · ' + T.net;
             $('res-breakeven').textContent = fmtBrl(mp.breakEvenRetailPriceBrl);
             var feeText = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
             if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
