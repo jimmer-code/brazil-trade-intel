@@ -3,3 +3,7 @@ node_modules/
 *.sqlite*
 artifacts/
 dist/
+.impeccable/mocks/
+.impeccable/reference/
+.impeccable/review/
+.impeccable/config.local.json

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_USD_BRL_FALLBACK, evaluateLandedCost, parseLandedCostRequest } from '../tax-engine.ts';
 import type { BrazilUfCode, MarketplaceChannel } from '../types.ts';
-import { BASE_CSS, BRAND_MARK_SVG, escapeHtml } from './theme.ts';
+import { BASE_CSS, BRAND_MARK_SVG, FONT_LINKS_HTML, escapeHtml } from './theme.ts';
 
 let cachedAppsScript: string | null = null;
 
@@ -95,80 +95,76 @@ const EXAMPLE_FORMULA_OUTPUT = (() => {
 })();
 
 const SHEETS_CSS = `
-    .hero { position: relative; padding: 56px 0 60px; overflow: clip; }
-    .hero::after {
-      content: ""; position: absolute; width: 520px; height: 520px; right: -120px; top: -150px; pointer-events: none;
-      background: radial-gradient(circle, rgba(215, 243, 94, 0.34), rgba(215, 243, 94, 0) 65%);
+    .hero { padding: 40px 0 56px; border-bottom: 1px solid var(--line-strong); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr); gap: 38px; align-items: center; }
+    .hero h1 {
+      font-family: var(--display); font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase;
+      line-height: 0.98; font-size: clamp(34px, 4.5vw, 54px); margin: 14px 0 14px; color: var(--ink);
     }
-    .hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr); gap: 48px; align-items: center; }
-    .badge {
-      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
-      background: var(--lime-soft); border: 1px solid #cde472; font-size: 12px; font-weight: 800; color: #243b06;
-    }
-    .hero h1 { font-weight: 850; letter-spacing: -0.05em; line-height: 1.02; font-size: clamp(36px, 4.8vw, 56px); margin: 18px 0 16px; }
-    .lead { font-size: 16.5px; color: var(--muted); margin: 0 0 26px; max-width: 540px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    .status { font-size: 13px; color: var(--green); font-weight: 700; min-height: 20px; margin-top: 12px; }
+    .lead { font-size: 16px; color: var(--muted); margin: 0 0 24px; max-width: 540px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .status { font-family: var(--mono); font-size: 12px; color: var(--green); font-weight: 700; min-height: 20px; margin-top: 12px; }
 
-    /* Spreadsheet preview */
-    .sheet { overflow: hidden; box-shadow: var(--shadow); border-color: var(--line-strong); }
-    .sheet-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-soft); font-size: 12px; }
-    .sheet-bar .dots { display: inline-flex; gap: 5px; }
-    .sheet-bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
-    .sheet-bar .file { font-weight: 700; color: var(--muted); }
-    .formula-bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; background: var(--surface); }
-    .formula-bar .ref { color: var(--muted-2); min-width: 26px; font-weight: 700; }
-    .formula-bar .fx { font-weight: 800; color: var(--green); }
+    /* Concourse Spreadsheet Preview */
+    .sheet { overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line-strong); background: var(--flap); border-radius: var(--radius-md); }
+    .sheet-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line-strong); background: var(--chassis-2); font-family: var(--mono); font-size: 11.5px; }
+    .sheet-bar .file { font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; }
+    .formula-bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; background: var(--bg-deep); }
+    .formula-bar .ref { color: var(--muted); min-width: 26px; font-weight: 700; }
+    .formula-bar .fx { font-weight: 800; color: var(--amber); }
     .formula-bar code { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .formula-bar code b { color: var(--green); }
+    .formula-bar code b { color: var(--amber); }
     .grid-scroll { overflow-x: auto; scrollbar-gutter: stable; }
-    .grid { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-    .grid th, .grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-    .grid thead th { background: var(--surface-soft); color: var(--muted-2); font-weight: 700; font-size: 11px; text-align: center; }
-    .grid tbody th { background: var(--surface-soft); color: var(--muted-2); font-weight: 700; text-align: center; }
-    .grid .col-head td { font-weight: 800; color: var(--ink); background: var(--bg); }
-    .grid td.n { text-align: right; }
-    .grid td.out { color: var(--green); font-family: var(--mono); font-size: 11.5px; }
-    .grid td.warn { color: var(--amber); background: var(--amber-soft); font-size: 11.5px; font-weight: 600; }
-    .grid td.ok { color: var(--muted); font-size: 11.5px; }
-    .grid td.selected { box-shadow: inset 0 0 0 2px var(--green); background: var(--green-soft); font-weight: 700; }
+    .grid { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .grid th, .grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+    .grid thead th { background: var(--chassis-2); color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 10.5px; text-align: center; }
+    .grid tbody th { background: var(--chassis-2); color: var(--muted); font-family: var(--mono); font-weight: 700; text-align: center; }
+    .grid .col-head td { font-family: var(--mono); font-weight: 700; color: var(--ink); background: var(--chassis-3); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.05em; }
+    .grid td { color: var(--ink-2); }
+    .grid td.n { text-align: right; font-family: var(--mono); }
+    .grid td.out { color: var(--green); font-family: var(--mono); font-size: 11px; }
+    .grid td.warn { color: var(--amber); background: var(--amber-soft); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+    .grid td.ok { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+    .grid td.selected { box-shadow: inset 0 0 0 2px var(--amber); background: var(--amber-soft); color: var(--ink); font-weight: 700; }
 
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .step { padding: 24px; }
-    .step-num { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: var(--lime); color: var(--ink); font-size: 13px; font-weight: 900; }
-    .step h3 { margin: 16px 0 8px; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+    /* Horizontal Setup Steps Board */
+    .steps { border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--flap); overflow: hidden; }
+    .step { display: grid; grid-template-columns: 64px 220px minmax(0, 1fr); gap: 18px; align-items: center; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+    .step:last-child { border-bottom: 0; }
+    .step-num { justify-content: center; width: 44px; height: 40px; font-family: var(--display); font-size: 22px; font-weight: 800; color: var(--amber); }
+    .step h3 { margin: 0; font-family: var(--display); font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink); }
     .step p { margin: 0; color: var(--muted); font-size: 14px; }
-    .step code, .panel code { font-size: 12.5px; background: var(--bg-deep); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+    .step code, .panel code { font-size: 12px; background: var(--chassis-3); color: var(--amber); padding: 2px 6px; border-radius: 2px; overflow-wrap: anywhere; }
 
     .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-    .panel { padding: 26px; }
-    .panel h3 { margin: 0 0 8px; font-size: 22px; font-weight: 850; letter-spacing: -0.03em; }
+    .panel { padding: 24px; }
+    .panel h3 { margin: 0 0 8px; font-family: var(--display); font-size: 24px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink); }
     .panel > p { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
     .table-scroll { overflow-x: auto; scrollbar-gutter: stable; }
-    .formula-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    .formula-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
     .formula-table th, .formula-table td { padding: 12px 10px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-    .formula-table th { color: var(--muted-2); font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
-    .formula-table td code { background: none; padding: 0; font-size: 12.5px; }
-    .formula-table td:first-child code { color: var(--green); font-weight: 700; }
+    .formula-table th { color: var(--muted); font-family: var(--mono); font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; }
+    .formula-table td code { background: none; padding: 0; font-size: 12px; color: var(--ink-2); }
+    .formula-table td:first-child code { color: var(--amber); font-weight: 700; }
     .panel pre.code { font-size: 12px; }
-    .panel pre.code code { background: none; padding: 0; font-size: inherit; }
+    .panel pre.code code { background: none; padding: 0; font-size: inherit; color: var(--ink-2); }
 
-    .script-section { background: var(--night); color: var(--night-ink); }
+    .script-section { background: var(--bg-deep); border-top: 1px solid var(--line-strong); }
     .script-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-    .script-head h2 { margin: 10px 0 0; font-weight: 850; letter-spacing: -0.035em; font-size: clamp(24px, 3vw, 32px); color: #fff; }
-    .script-head .eyebrow { color: var(--lime); }
-    .script-head .file { font-family: var(--mono); font-size: 12.5px; color: var(--night-muted); margin-top: 4px; }
-    .script-section pre.code { max-height: 480px; background: #091510; }
+    .script-head h2 { margin: 0; font-family: var(--display); font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; font-size: clamp(24px, 3vw, 34px); color: var(--ink); }
+    .script-head .file { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .script-section pre.code { max-height: 480px; background: var(--flap); border-color: var(--line-strong); }
 
     @media (max-width: 980px) {
       .hero-grid, .split { grid-template-columns: minmax(0, 1fr); }
-      .steps { grid-template-columns: minmax(0, 1fr); }
+      .step { grid-template-columns: 52px minmax(0, 1fr); gap: 8px 14px; }
+      .step p { grid-column: 2; }
     }
     @media (max-width: 640px) {
-      .hero { padding: 36px 0 48px; }
+      .hero { padding: 28px 0 40px; }
       .hero-actions .btn { flex: 1 1 100%; }
       .nav-links > a { display: none; }
-      .step, .panel { padding: 20px; }
+      .panel { padding: 18px; }
     }
     @media (max-width: 340px) { .brand-text { display: none; } }
 `;
@@ -192,12 +188,13 @@ export function renderSheetsHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f4f6f1" />
+  <meta name="theme-color" content="#141619" />
   <title>Free Google Sheets &amp; Feishu Add-in — Brazil Trade Intel</title>
   <meta name="description" content="Drop =BR_LANDED_COST() and =BR_CLIFF_ALERT() directly into Google Sheets or Feishu/Lark. 10 free calculations per month, zero login, Lei 15.502/2026 &amp; 27 UFs." />
   <meta property="og:title" content="Free Google Sheets Formula for Brazil 2026 Taxes — Brazil Trade Intel" />
   <meta property="og:description" content="=BR_LANDED_COST(25, &quot;PA&quot;, &quot;shopee_br&quot;, 85) &amp; =BR_CLIFF_ALERT() — 10 free SKUs/mo. Instant setup in 60 seconds." />
   <meta name="twitter:card" content="summary" />
+  ${FONT_LINKS_HTML}
   <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(BRAND_MARK_SVG.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" '))}" />
   <style>${BASE_CSS}${SHEETS_CSS}</style>
 </head>
@@ -222,7 +219,7 @@ export function renderSheetsHtml(): string {
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="badge">Free &bull; 10 SKUs / month &bull; Zero credit card</span>
+          <span class="lamp">FREE · 10 SKUS / MONTH · ZERO CARD</span>
           <h1>Brazil 2026 taxes, right inside your pricing sheet.</h1>
           <p class="lead">
             Paste one zero-dependency Apps Script into Google Sheets (or call it from Feishu/Lark) to get live
@@ -235,8 +232,8 @@ export function renderSheetsHtml(): string {
           <div id="copy-status" class="status" aria-live="polite"></div>
         </div>
 
-        <div class="card sheet" role="img" aria-label="Spreadsheet preview: BR_LANDED_COST and BR_CLIFF_ALERT results for four sample SKUs">
-          <div class="sheet-bar"><span class="dots"><i></i><i></i><i></i></span><span class="file">Brazil pricing — Q1</span></div>
+        <div class="sheet" role="img" aria-label="Spreadsheet preview: BR_LANDED_COST and BR_CLIFF_ALERT results for four sample SKUs">
+          <div class="sheet-bar"><span class="file">BRAZIL PRICING — LIVE SHEET</span><span class="lamp">ENGINE SYNCED</span></div>
           <div class="formula-bar"><span class="ref">F3</span><span class="fx">fx</span><code>=<b>BR_LANDED_COST</b>(C3, D3, "mercadolivre", E3)</code></div>
           <div class="grid-scroll" tabindex="0" role="region" aria-label="Sample Google Sheets landed-cost rows">
             <table class="grid" aria-hidden="true">
@@ -251,25 +248,24 @@ export function renderSheetsHtml(): string {
       </div>
     </section>
 
-    <section class="section" style="padding-top: 24px;">
+    <section class="section">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">60-second setup</span>
           <h2>Three steps, no add-on install.</h2>
         </div>
         <div class="steps" aria-label="3-step setup guide">
-          <div class="card step">
-            <div class="step-num">1</div>
+          <div class="step">
+            <div class="step-num flap-cell">01</div>
             <h3>Open Apps Script</h3>
             <p>In Google Sheets, go to <strong>Extensions &rarr; Apps Script</strong>, clear the starter code, and paste the script below. Save.</p>
           </div>
-          <div class="card step">
-            <div class="step-num">2</div>
+          <div class="step">
+            <div class="step-num flap-cell">02</div>
             <h3>Set email or API key</h3>
             <p>Reload the Sheet and open <strong>Brazil Trade Intel &rarr; Set Email (10 free/mo)</strong>. Only a SHA-256 hash is stored on our server.</p>
           </div>
-          <div class="card step">
-            <div class="step-num">3</div>
+          <div class="step">
+            <div class="step-num flap-cell">03</div>
             <h3>Run formulas</h3>
             <p>Type <code>=BR_LANDED_COST(A2, "PA", "shopee_br", D2)</code> or <code>=BR_CLIFF_ALERT(A2, "SP", "mercadolivre", D2)</code> in any row.</p>
           </div>
@@ -328,7 +324,6 @@ export function renderSheetsHtml(): string {
       <div class="container">
         <div class="script-head">
           <div>
-            <span class="eyebrow">The whole script</span>
             <h2>Paste this into Extensions &rarr; Apps Script</h2>
             <div class="file">templates/google-sheets-addon.gs</div>
           </div>

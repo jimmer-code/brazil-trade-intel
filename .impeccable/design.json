@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "world": "signals-instruments-split-flap-concourse",
+  "seed": "seed:51675abce0a8050d",
+  "surfaces": [
+    "src/web/theme.ts",
+    "src/web/landing.ts",
+    "src/web/sheets.ts",
+    "src/web/seo-pages.ts"
+  ],
+  "palette": {
+    "chassis": "#141619",
+    "chassisElevated": "#1c1f24",
+    "flap": "#0b0b0d",
+    "line": "#2d3138",
+    "lineStrong": "#464b54",
+    "ink": "#f2f2f2",
+    "muted": "#a7aaaf",
+    "amber": "#ffb000",
+    "green": "#30d158",
+    "red": "#ff5459"
+  },
+  "typography": {
+    "display": "Barlow Condensed",
+    "sans": "Barlow",
+    "mono": "JetBrains Mono"
+  }
+}
