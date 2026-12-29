@@ -182,84 +182,84 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     metaDesc: 'Zero-PII API & MCP server for 2026 Brazil Remessa Conforme, formal import cascading tax, 27-UF ICMS/DIFAL, BCB FX, and marketplace fee cliffs.',
     badge: 'Lei 15.502/2026 · Remessa Conforme · 27 UFs',
     heroTitle: 'Know your Brazil landed cost before the marketplace does.',
-    heroLead: 'Remessa Conforme vs. formal import, ICMS “por dentro” for all 27 UFs, live BCB PTAX FX, and the Shopee / Mercado Livre / TikTok Shop / Amazon fee cliffs — in one API call, one MCP tool, or one spreadsheet formula.',
-    ctaTry: 'Try the live calculator',
-    ctaPricing: 'Get an API key',
-    ctaSheets: 'Free Google Sheets formula',
+    heroLead: 'Enter FOB, freight, and retail price to see 2026 Brazil import taxes, marketplace net profit, and fee-cliff alerts in one second.',
+    ctaTry: 'Calculate now',
+    ctaPricing: 'Get API Key',
+    ctaSheets: 'Free Google Sheets',
     navCalc: 'Calculator',
     navPricing: 'Pricing',
     navSheets: 'Sheets',
     navApi: 'API & MCP',
     trust: [
-      { kpi: '27', title: 'Brazilian UFs', desc: 'Modal ICMS, 2026 RTS rates (PA 19%) and interstate DIFAL.' },
-      { kpi: '4', title: 'Marketplace fee engines', desc: 'Shopee R$80/100/200, Mercado Livre & Amazon R$79, TikTok R$50.' },
-      { kpi: '2', title: 'Interfaces', desc: 'REST + JSON-RPC 2.0 MCP for backends and AI agents.' },
-      { kpi: '0', title: 'PII stored', desc: 'API keys and emails are kept only as SHA-256 hashes.' },
+      { kpi: '27', title: 'Brazilian UFs', desc: 'All state ICMS, 2026 RTS rates (PA 19%) & DIFAL.' },
+      { kpi: '4', title: 'Marketplaces', desc: 'Shopee, Mercado Livre, TikTok Shop & Amazon BR.' },
+      { kpi: '10', title: 'Free SKUs / mo', desc: 'Google Sheets & Feishu formula, no card needed.' },
+      { kpi: '0', title: 'PII stored', desc: 'Keys and emails stored only as SHA-256 hashes.' },
     ],
-    calcTitle: 'Landed-cost diagnosis',
-    calcLead: 'Live demo of POST /v1/demo/landed-cost',
+    calcTitle: 'Landed-cost calculator',
+    calcLead: '2026 tax rules · 27 UFs live',
     lblFob: 'FOB value (USD)',
     lblFreight: 'Freight (USD)',
     lblUnitCostBrl: 'Unit cost (BRL)',
     lblLocalFreightBrl: 'Local freight (BRL)',
-    lblDomesticTaxPct: 'Simples Nacional / sales tax (%)',
+    lblDomesticTaxPct: 'Sales tax (%)',
     lblUf: 'State (UF)',
     lblRegime: 'Tax regime',
     lblChannel: 'Marketplace',
     lblPrice: 'Retail price (BRL)',
-    optCompare: 'Compare RTS vs. Formal',
+    optCompare: 'Auto-compare RTS vs. Formal',
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Formal Import',
     optDomestic: 'Brazil Domestic (BRL)',
     btnCalc: 'Calculate landed cost',
     btnShare: 'Copy Shareable Diagnosis Link',
-    shareCopied: 'Shareable link copied!',
-    staleHint: 'Inputs changed — recalculate to update.',
-    rateNote: 'Rate limit: 15 req/min per IP',
-    fxNote: 'Demo uses the reference USD/BRL rate (R$ 5.68). Paid keys use live BCB PTAX, CEP routing, Comex Stat & ANVISA checks.',
-    resRegimeLabel: 'Recommended regime',
-    resSavingsPlaceholder: 'Submit to compare RTS vs. formal',
-    resLandedLabel: 'Active landed cost',
+    shareCopied: 'Link copied!',
+    staleHint: 'Inputs changed — click Calculate to refresh.',
+    rateNote: 'Free demo · 15 req/min',
+    fxNote: 'Demo uses ref. FX R$ 5.68/USD. Paid keys use live BCB PTAX, CEP routing, Comex Stat & ANVISA.',
+    resRegimeLabel: 'Best regime',
+    resSavingsPlaceholder: 'Auto-compares RTS vs. formal',
+    resLandedLabel: 'Landed cost',
     resCompareLabel: 'Landed cost by regime',
     resMarginLabel: 'Net margin',
-    resProfitPlaceholder: 'Net profit after fees',
+    resProfitPlaceholder: 'After tax & fees',
     resBreakEvenLabel: 'Break-even price',
-    resFeesPlaceholder: 'Includes commission & fixed fee',
-    resBreakdown: 'Full tax breakdown',
+    resFeesPlaceholder: 'Commission + fixed fee',
+    resBreakdown: 'Tax breakdown',
     thRegime: 'Regime',
-    thTotalTaxes: 'Total taxes',
+    thTotalTaxes: 'Taxes',
     thLanded: 'Landed USD',
     cliffEyebrow: 'Fee cliffs',
-    cliffTitle: 'Every marketplace has a price cliff. Find it before your margin does.',
-    cliffLead: 'Fixed fees and shipping obligations jump at specific BRL price points. Every calculation checks your price against them and tells you when R$79.90 beats R$80.',
+    cliffTitle: 'Every marketplace has a price cliff. Spot it before listing.',
+    cliffLead: 'Fixed fees and free-shipping rules jump at exact BRL thresholds. We flag when R$79.90 earns more than R$80.',
     cliffNotes: {
-      shopee_br: 'Fixed fee R$4.50 → R$16 → R$20 → R$26 per item',
-      mercadolivre: 'Mercado Envios free shipping mandatory from R$79',
-      amazon_br: 'Fulfillment fee cliff at R$79',
-      tiktok_shop_br: 'Tier shift at R$50; 6% Shipping Program capped at R$50',
+      shopee_br: 'Fixed fee jumps: R$4.50 → R$16 → R$20 → R$26',
+      mercadolivre: 'Mandatory free shipping from R$79',
+      amazon_br: 'Fulfillment fee jump at R$79',
+      tiktok_shop_br: 'Tier shift at R$50 (6% Shipping Program cap)',
     },
-    surfacesEyebrow: 'Wherever you price',
-    surfacesTitle: 'Use it in a spreadsheet, a backend, or an AI agent.',
+    surfacesEyebrow: 'Ways to use',
+    surfacesTitle: 'Spreadsheet, ERP, or AI agent — use it where you price.',
     surfaces: [
-      { tag: 'Free', title: 'Google Sheets & Feishu', desc: 'Paste one Apps Script and type =BR_LANDED_COST() in any cell. 10 free SKUs a month, no card.', cta: 'Get the free formula', href: '/sheets' },
-      { tag: 'REST · MCP', title: 'API & MCP server', desc: 'POST /v1/landed-cost from your ERP, or call calculate_brazil_landed_cost from any MCP client.', cta: 'See the two-line setup', href: '#quickstart' },
-      { tag: 'PPE', title: 'Apify Store & MCP Registry', desc: 'Pay per event on Apify ($0.004 per core call), or install io.github.jimmer-code/brazil-trade-intel from the Official MCP Registry.', cta: 'Open on Apify', href: APIFY_URL, external: true },
+      { tag: 'Free', title: 'Google Sheets & Feishu', desc: 'Paste one script and type =BR_LANDED_COST() in any cell. 10 free SKUs/month.', cta: 'Get free formula', href: '/sheets' },
+      { tag: 'REST · MCP', title: 'API & MCP Server', desc: 'Call POST /v1/landed-cost from your ERP or connect any MCP AI client.', cta: 'View 2-line setup', href: '#quickstart' },
+      { tag: 'Pay-per-use', title: 'Apify & MCP Registry', desc: 'Pay $0.004 per call on Apify, or install directly from the Official MCP Registry.', cta: 'Open on Apify', href: APIFY_URL, external: true },
     ],
     pricingEyebrow: 'Pricing',
     pricingTitle: 'Simple USD credit pricing',
-    pricingLead: 'Instant automated key issuance via Creem.io checkout & HMAC-verified webhooks. Zero lock-in.',
+    pricingLead: 'Pay once or monthly via Creem.io. API key delivered automatically to your inbox.',
     buyPrefix: 'Buy',
     mostPopular: 'Most popular',
     oneTime: 'one-time',
     perMonth: '/mo',
     emailLabel: 'Work email for',
-    partnerProgram: 'Agencies & forwarders: earn 25% lifetime with the partner program',
+    partnerProgram: 'Agencies & forwarders: earn 25% lifetime commission',
     quickEyebrow: 'API & MCP',
     quickTitle: 'Integrate in two lines',
-    quickLead: 'Authenticate with x-api-key or Authorization: Bearer. Every paid call returns X-Credits-Remaining.',
-    closingTitle: 'Price your next Brazil SKU in the next minute.',
-    closingLead: 'Start free in Google Sheets, or get an API key and wire it into your stack today.',
-    footerTagline: 'Landed-cost, tax and marketplace-fee engine for selling into Brazil. Developer API & MCP server.',
+    quickLead: 'Pass x-api-key or Bearer token. Remaining credits return in response headers.',
+    closingTitle: 'Price your next Brazil SKU in under a minute.',
+    closingLead: 'Start free in Google Sheets or grab an API key for your store.',
+    footerTagline: '2026 Brazil landed-cost, tax, and marketplace fee engine.',
     compliance: 'Official public Brazil trade & tax reference API; no PII, no personal data resale.',
     partnerPrefix: 'Powered for',
     script: {
@@ -296,27 +296,27 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     metaDesc: 'API e servidor MCP para vendedores de Mercado Livre, Shopee BR e TikTok Shop BR: Remessa Conforme 2026, importação formal, ICMS por dentro nas 27 UFs e degraus de taxa.',
     badge: 'Lei 15.502/2026 · Remessa Conforme · 27 UFs',
     heroTitle: 'Saiba seu custo landed antes que o marketplace cobre.',
-    heroLead: 'Remessa Conforme vs. importação formal, ICMS “por dentro” nas 27 UFs (PA 19%), câmbio PTAX BCB e os degraus de taxa de Shopee, Mercado Livre, TikTok Shop e Amazon — numa chamada de API, numa ferramenta MCP ou numa fórmula de planilha.',
-    ctaTry: 'Testar a calculadora',
-    ctaPricing: 'Obter chave de API',
-    ctaSheets: 'Fórmula grátis no Google Sheets',
+    heroLead: 'Informe FOB, frete e preço de venda para ver impostos 2026 (Lei 15.502/2026), lucro líquido nos 4 marketplaces e alertas de degrau em segundos.',
+    ctaTry: 'Calcular agora',
+    ctaPricing: 'Obter chave API',
+    ctaSheets: 'Fórmula Google Sheets',
     navCalc: 'Calculadora',
     navPricing: 'Planos',
     navSheets: 'Sheets',
     navApi: 'API & MCP',
     trust: [
-      { kpi: '27', title: 'UFs cobertas', desc: 'ICMS modal 2026, alíquota RTS (PA 19%), interestadual e DIFAL.' },
-      { kpi: '4', title: 'Marketplaces BR', desc: 'Degraus Shopee R$80/100/200, Mercado Livre e Amazon R$79, TikTok R$50.' },
+      { kpi: '27', title: 'UFs cobertas', desc: 'ICMS 2026, alíquota RTS (PA 19%) e DIFAL.' },
+      { kpi: '4', title: 'Marketplaces BR', desc: 'Shopee, Mercado Livre, TikTok Shop e Amazon.' },
       { kpi: '10', title: 'SKUs grátis/mês', desc: 'Fórmula no Google Sheets e Feishu, sem cartão.' },
       { kpi: '0', title: 'Dados pessoais', desc: 'Chaves e e-mails guardados só como hash SHA-256.' },
     ],
-    calcTitle: 'Diagnóstico de custo landed',
-    calcLead: 'Demo ao vivo de POST /v1/demo/landed-cost',
+    calcTitle: 'Calculadora de custo landed',
+    calcLead: 'Lei 15.502/2026 · 27 UFs ao vivo',
     lblFob: 'Valor FOB (USD)',
     lblFreight: 'Frete (USD)',
     lblUnitCostBrl: 'Custo (BRL)',
     lblLocalFreightBrl: 'Frete local (BRL)',
-    lblDomesticTaxPct: 'Simples Nacional / imposto (%)',
+    lblDomesticTaxPct: 'Imposto (%)',
     lblUf: 'UF destino',
     lblRegime: 'Regime tributário',
     lblChannel: 'Marketplace',
@@ -325,56 +325,56 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optRts: 'Remessa Conforme (RTS)',
     optFormal: 'Importação Formal',
     optDomestic: 'Venda Nacional (BRL)',
-    btnCalc: 'Calcular custo landed',
+    btnCalc: 'Calcular custo',
     btnShare: 'Copiar link do diagnóstico',
     shareCopied: 'Link copiado!',
-    staleHint: 'Dados alterados — recalcule para atualizar.',
-    rateNote: 'Limite: 15 req/min por IP',
-    fxNote: 'A demo usa câmbio de referência USD/BRL R$ 5,68. Chaves pagas consultam PTAX BCB ao vivo, CEP, Comex Stat e ANVISA.',
-    resRegimeLabel: 'Regime recomendado',
-    resSavingsPlaceholder: 'Envie para comparar RTS vs. formal',
-    resLandedLabel: 'Custo landed ativo',
+    staleHint: 'Dados alterados — clique em Calcular.',
+    rateNote: 'Demo grátis · 15 req/min',
+    fxNote: 'Demo usa câmbio ref. R$ 5,68/USD. Chaves pagas consultam PTAX BCB ao vivo, CEP, Comex Stat e ANVISA.',
+    resRegimeLabel: 'Melhor regime',
+    resSavingsPlaceholder: 'Compara RTS vs. importação formal',
+    resLandedLabel: 'Custo landed',
     resCompareLabel: 'Custo landed por regime',
     resMarginLabel: 'Margem líquida',
-    resProfitPlaceholder: 'Lucro líquido após taxas',
-    resBreakEvenLabel: 'Preço break-even',
-    resFeesPlaceholder: 'Inclui comissão e taxa fixa',
+    resProfitPlaceholder: 'Após impostos e taxas',
+    resBreakEvenLabel: 'Preço mínimo',
+    resFeesPlaceholder: 'Comissão + taxa fixa',
     resBreakdown: 'Detalhamento de impostos',
     thRegime: 'Regime',
-    thTotalTaxes: 'Total impostos',
+    thTotalTaxes: 'Impostos',
     thLanded: 'Landed USD',
     cliffEyebrow: 'Degraus de taxa',
-    cliffTitle: 'Todo marketplace tem um degrau de preço. Encontre-o antes da sua margem.',
-    cliffLead: 'Taxas fixas e frete obrigatório mudam em preços exatos em reais. Cada cálculo confere seu preço com esses degraus e avisa quando R$79,90 rende mais que R$80.',
+    cliffTitle: 'Todo marketplace tem um degrau de preço. Veja antes de anunciar.',
+    cliffLead: 'Taxas fixas e frete grátis mudam em faixas exatas. Avisamos quando R$79,90 rende mais que R$80.',
     cliffNotes: {
-      shopee_br: 'Taxa fixa R$4,50 → R$16 → R$20 → R$26 por item',
-      mercadolivre: 'Frete grátis Mercado Envios obrigatório a partir de R$79',
-      amazon_br: 'Degrau da taxa de fulfillment em R$79',
-      tiktok_shop_br: 'Mudança de faixa em R$50; Programa de Frete 6% com teto de R$50',
+      shopee_br: 'Taxa fixa salta: R$4,50 → R$16 → R$20 → R$26',
+      mercadolivre: 'Frete grátis obrigatório a partir de R$79',
+      amazon_br: 'Degrau de fulfillment em R$79',
+      tiktok_shop_br: 'Faixa em R$50 (Programa de Frete 6%)',
     },
-    surfacesEyebrow: 'Onde você precifica',
-    surfacesTitle: 'Use na planilha, no backend ou no seu agente de IA.',
+    surfacesEyebrow: 'Onde usar',
+    surfacesTitle: 'Planilha, ERP ou agente de IA — use onde você precifica.',
     surfaces: [
-      { tag: 'Grátis', title: 'Google Sheets & Feishu', desc: 'Cole um Apps Script e digite =BR_LANDED_COST() em qualquer célula. 10 SKUs grátis por mês, sem cartão.', cta: 'Pegar a fórmula grátis', href: '/sheets' },
-      { tag: 'REST · MCP', title: 'API & servidor MCP', desc: 'POST /v1/landed-cost no seu ERP ou chame calculate_brazil_landed_cost em qualquer cliente MCP.', cta: 'Ver a integração', href: '#quickstart' },
-      { tag: 'PPE', title: 'Apify Store & MCP Registry', desc: 'Pague por evento na Apify (US$0,004 por chamada) ou instale io.github.jimmer-code/brazil-trade-intel pelo Official MCP Registry.', cta: 'Abrir na Apify', href: APIFY_URL, external: true },
+      { tag: 'Grátis', title: 'Google Sheets & Feishu', desc: 'Cole o script e use =BR_LANDED_COST() na célula. 10 SKUs grátis/mês.', cta: 'Pegar fórmula grátis', href: '/sheets' },
+      { tag: 'REST · MCP', title: 'API & servidor MCP', desc: 'Chame POST /v1/landed-cost no ERP ou conecte seu cliente MCP.', cta: 'Ver integração', href: '#quickstart' },
+      { tag: 'Sob demanda', title: 'Apify & MCP Registry', desc: 'US$0,004 por chamada na Apify ou via Official MCP Registry.', cta: 'Abrir na Apify', href: APIFY_URL, external: true },
     ],
     pricingEyebrow: 'Planos',
     pricingTitle: 'Créditos em USD, sem fidelidade',
-    pricingLead: 'Chave emitida automaticamente via Creem.io com webhook assinado. Use na API, MCP, n8n ou Google Sheets.',
+    pricingLead: 'Pagamento via Creem.io. Chave de API enviada automaticamente para seu e-mail.',
     buyPrefix: 'Assinar',
     mostPopular: 'Mais popular',
     oneTime: 'pagamento único',
     perMonth: '/mês',
     emailLabel: 'E-mail de trabalho para',
-    partnerProgram: 'Agências e despachantes: ganhe 25% vitalício no programa de parceiros',
+    partnerProgram: 'Agências e despachantes: 25% vitalício como parceiro',
     quickEyebrow: 'API & MCP',
     quickTitle: 'Integre em duas linhas',
-    quickLead: 'Autentique via x-api-key ou Authorization: Bearer. Cada chamada retorna X-Credits-Remaining.',
+    quickLead: 'Use x-api-key ou Bearer token. O saldo volta nos headers da resposta.',
     closingTitle: 'Precifique seu próximo SKU em um minuto.',
-    closingLead: 'Comece grátis no Google Sheets ou obtenha uma chave de API e conecte ao seu sistema hoje.',
-    footerTagline: 'Motor de custo landed, impostos e taxas de marketplace para vender no Brasil. API & servidor MCP.',
-    compliance: 'API pública de referência tributária e comércio exterior do Brasil; sem PII.',
+    closingLead: 'Comece grátis no Google Sheets ou conecte via API hoje.',
+    footerTagline: 'Motor de custo landed, impostos e taxas para vender no Brasil.',
+    compliance: 'Referência pública tributária do Brasil. Zero dados pessoais.',
     partnerPrefix: 'Configurado para',
     script: {
       rtsName: 'Remessa Conforme',
@@ -410,27 +410,27 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     metaDesc: '专为中国跨境卖家打造的 2026 巴西新税法（Lei 15.502/2026）与 27 州 ICMS 计算引擎，支持 Shopee R$80 / 美客多 R$79 断层预警、免费 Google Sheets/飞书模板、人民币支付宝/微信付款。',
     badge: '2026 巴西新税法 Lei 15.502/2026 · 27 州 ICMS',
     heroTitle: '上架巴西之前，先算清到手成本和佣金断层。',
-    heroLead: '一次算清合规直邮 Remessa Conforme（≤$50 免 II；>$50 按 60% − $30）与正式进口的级联税负、27 州 ICMS 价内税（含帕拉州 PA 19%）、央行 PTAX 汇率，并预警 Shopee R$80/100/200、美客多 R$79、TikTok Shop R$50 佣金断层。',
-    ctaTry: '立即在线测算',
-    ctaPricing: '购买 API Key（支持人民币）',
-    ctaSheets: '免费 Google Sheets / 飞书模板',
+    heroLead: '输入货值、运费和售价，一秒算出 2026 巴西直邮/正式进口税费、四大平台净利润与佣金跳档点。',
+    ctaTry: '立即算价',
+    ctaPricing: '购买 API Key',
+    ctaSheets: '免费表格模板',
     navCalc: '税费测算',
     navPricing: '套餐价格',
     navSheets: '表格公式',
     navApi: 'API & MCP',
     trust: [
-      { kpi: '27', title: '州全覆盖', desc: '2026 最新 ICMS、直邮税率（PA 19%）与 DIFAL。' },
-      { kpi: '4', title: '大平台断层预警', desc: 'Shopee R$80/100/200、美客多与亚马逊 R$79、TikTok R$50。' },
-      { kpi: '10', title: '次/月免费', desc: 'Google Sheets 与飞书多维表格零代码接入。' },
-      { kpi: '¥', title: '人民币付款', desc: '面包多Pay 支付宝 / 微信，¥139 永久包 / ¥349 月卡。' },
+      { kpi: '27', title: '巴西全州覆盖', desc: '2026 最新 ICMS 与直邮税率（含 PA 19%）。' },
+      { kpi: '4', title: '大平台佣金引擎', desc: 'Shopee、美客多、TikTok Shop 与亚马逊。' },
+      { kpi: '10', title: '次/月免费表格', desc: 'Google Sheets / 飞书免绑卡直接用。' },
+      { kpi: '¥', title: '支持人民币付款', desc: '面包多Pay 支付宝 / 微信，买完自动发卡。' },
     ],
-    calcTitle: '巴西到手价与毛利诊断',
-    calcLead: '实时调用 POST /v1/demo/landed-cost',
-    lblFob: 'FOB 货值 (USD)',
+    calcTitle: '巴西到手价与毛利计算',
+    calcLead: '2026 新税法 · 27 州实时算价',
+    lblFob: '商品货值 (USD)',
     lblFreight: '头程运费 (USD)',
     lblUnitCostBrl: '本土进货价 (BRL)',
     lblLocalFreightBrl: '本地运费 (BRL)',
-    lblDomesticTaxPct: 'Simples Nacional 企业税率 (%)',
+    lblDomesticTaxPct: '本土税率 (%)',
     lblUf: '目的州 UF',
     lblRegime: '清关 / 成本模式',
     lblChannel: '销售平台',
@@ -441,57 +441,57 @@ const LOCALE_COPY: Record<LandingLocale, LocaleCopy> = {
     optDomestic: '巴西本土采购 (BRL)',
     btnCalc: '计算到手价',
     btnShare: '复制可分享诊断链接',
-    shareCopied: '诊断链接已复制！',
-    staleHint: '参数已修改，请重新计算。',
-    rateNote: '频率限制：15 次/分钟/IP',
-    fxNote: '演示采用 USD/BRL 参考汇率 R$ 5.68。付费 API Key 支持实时央行 PTAX 汇率、CEP 州识别、Comex Stat 与 ANVISA 查询。',
+    shareCopied: '链接已复制！',
+    staleHint: '参数已改，点击「计算到手价」更新。',
+    rateNote: '免费试算 · 15 次/分钟',
+    fxNote: '演示用参考汇率 R$ 5.68/USD；付费 Key 支持实时央行 PTAX、CEP 识州与 ANVISA 合规查询。',
     resRegimeLabel: '推荐清关方案',
-    resSavingsPlaceholder: '提交后自动对比直邮与正式进口',
-    resLandedLabel: '当前到手成本',
-    resCompareLabel: '两种清关方式到手成本对比',
+    resSavingsPlaceholder: '自动对比直邮与正式进口',
+    resLandedLabel: '到手成本',
+    resCompareLabel: '两种清关方式对比',
     resMarginLabel: '平台净利率',
-    resProfitPlaceholder: '扣除佣金及固定费后净利润',
+    resProfitPlaceholder: '扣税与平台费后',
     resBreakEvenLabel: '保本零售价',
-    resFeesPlaceholder: '含佣金与平台固定费',
-    resBreakdown: '完整税费明细',
+    resFeesPlaceholder: '含佣金与固定费',
+    resBreakdown: '展开税费明细',
     thRegime: '方案',
     thTotalTaxes: '总税费',
     thLanded: '到手 USD',
     cliffEyebrow: '佣金断层',
-    cliffTitle: '每个平台都有价格断层，别等利润被吃掉才发现。',
-    cliffLead: '固定费和包邮义务会在特定雷亚尔价位突然跳档。每次测算都会把你的定价和这些断层比对，告诉你什么时候定 R$79.90 比 R$80 更赚。',
+    cliffTitle: '每个平台都有佣金跳档点，上架前先避坑。',
+    cliffLead: '固定费和包邮门槛会在特定雷亚尔价位突然跳涨，自动提示何时定 R$79.90 比 R$80 更赚。',
     cliffNotes: {
-      shopee_br: '固定费 R$4.50 → R$16 → R$20 → R$26 / 件',
-      mercadolivre: 'R$79 起强制 Mercado Envios 包邮',
-      amazon_br: 'R$79 物流配送费断层',
-      tiktok_shop_br: 'R$50 档位切换；6% 运费计划封顶 R$50',
+      shopee_br: '固定费跳档：R$4.50 → R$16 → R$20 → R$26',
+      mercadolivre: 'R$79 起强制包邮',
+      amazon_br: 'R$79 物流费跳档',
+      tiktok_shop_br: 'R$50 档位切换（6% 运费计划封顶）',
     },
-    surfacesEyebrow: '接入方式',
-    surfacesTitle: '表格、ERP、AI Agent，哪里定价就在哪里用。',
+    surfacesEyebrow: '使用方式',
+    surfacesTitle: '表格、ERP 或 AI Agent，随时调用。',
     surfaces: [
-      { tag: '免费', title: 'Google Sheets & 飞书', desc: '粘贴一段 Apps Script，在任意单元格输入 =BR_LANDED_COST()。每月 10 次免费，无需绑卡。', cta: '领取免费模板', href: '/sheets' },
-      { tag: 'REST · MCP', title: 'API & MCP Server', desc: 'ERP 直接 POST /v1/landed-cost，或在任意 MCP 客户端调用 calculate_brazil_landed_cost。', cta: '查看两行接入代码', href: '#quickstart' },
-      { tag: '按次计费', title: 'Apify Store & MCP Registry', desc: '在 Apify 按事件计费（核心调用 $0.004/次），或从官方 MCP Registry 安装 io.github.jimmer-code/brazil-trade-intel。', cta: '在 Apify 打开', href: APIFY_URL, external: true },
+      { tag: '免费', title: 'Google Sheets & 飞书', desc: '粘贴一段脚本即可输入 =BR_LANDED_COST()，每月免费 10 次。', cta: '领取免费模板', href: '/sheets' },
+      { tag: 'REST · MCP', title: 'API & MCP Server', desc: 'ERP 直接调用 REST 接口，或在任意 MCP 客户端一键接入。', cta: '查看接入代码', href: '#quickstart' },
+      { tag: '按次计费', title: 'Apify & MCP Registry', desc: '按次计费（$0.004/次），也可从官方 MCP Registry 直接安装。', cta: '打开 Apify', href: APIFY_URL, external: true },
     ],
     pricingEyebrow: '美元套餐',
-    pricingTitle: '美元 Credit 套餐（国际卡 / Creem.io）',
-    pricingLead: '海外信用卡付款后自动签发 API Key（支持 REST / MCP / n8n / Google Sheets）。',
+    pricingTitle: '美元套餐（国际信用卡 / Creem.io）',
+    pricingLead: '支持国际信用卡，付款后自动发送 API Key 到邮箱。',
     buyPrefix: '购买',
     mostPopular: '最受欢迎',
-    oneTime: '买断永久有效',
+    oneTime: '一次买断',
     perMonth: '/月',
     emailLabel: '接收 API Key 的邮箱：',
-    partnerProgram: '货代与服务商：加入合作伙伴计划，终身 25% 分佣',
+    partnerProgram: '货代与服务商：加入合作伙伴计划，享终身 25% 分佣',
     quickEyebrow: 'API & MCP',
-    quickTitle: '两行代码接入 ERP / AI Agent',
-    quickLead: '使用 x-api-key 或 Authorization: Bearer 鉴权，每次调用在响应头返回 X-Credits-Remaining。',
-    closingTitle: '下一个巴西 SKU，一分钟算清。',
-    closingLead: '先用免费表格模板试算，或者直接购买 API Key 接入你的 ERP。',
-    footerTagline: '面向巴西市场的到手成本、税费与平台佣金计算引擎。开发者 API & MCP Server。',
-    compliance: '巴西公开税费与贸易参考 API，零个人隐私数据存储。',
+    quickTitle: '两行代码接入 ERP / AI',
+    quickLead: '请求头传入 x-api-key 即可调用，响应头自动返回剩余额度。',
+    closingTitle: '下一个巴西 SKU，一分钟算清利润。',
+    closingLead: '先领免费表格模板试算，或直接购买 API Key 接入系统。',
+    footerTagline: '2026 巴西跨境到手成本、税费与平台佣金计算引擎。',
+    compliance: '巴西公开税费与贸易参考引擎，不存储任何个人隐私数据。',
     partnerPrefix: '专属合作版',
     rmbSectionTitle: '人民币套餐（面包多Pay · 支付宝 / 微信）',
-    rmbSectionLead: '无需海外信用卡！付款后通过同一套 SQLite 账本自动签发 API Key，发往您的下单邮箱，全球 API / 表格公式通用。',
+    rmbSectionLead: '支持支付宝 / 微信付款，支付后自动发 API Key 到邮箱，API、MCP 与表格公式通用。',
     script: {
       rtsName: '合规直邮',
       formalName: '正式进口',
@@ -1599,7 +1599,7 @@ export function renderLocalizedLandingHtml(
     ? `R$ ${initMp.netProfitBrl.toFixed(2)}`
     : '—';
   const ssrProfitSub = initMp && typeof initMp.netProfitUsd === 'number'
-    ? `≈ $${initMp.netProfitUsd.toFixed(2)} · ${copy.resProfitPlaceholder}`
+    ? (locale === 'cn' ? `约 $${initMp.netProfitUsd.toFixed(2)} / 件` : locale === 'pt' ? `≈ US$ ${initMp.netProfitUsd.toFixed(2)} / un.` : `≈ $${initMp.netProfitUsd.toFixed(2)} / unit`)
     : copy.resProfitPlaceholder;
   const ssrBreakEven = initMp && typeof initMp.breakEvenRetailPriceBrl === 'number'
     ? `R$ ${initMp.breakEvenRetailPriceBrl.toFixed(2)}`
@@ -1787,7 +1787,7 @@ export function renderLocalizedLandingHtml(
     <div class="wrap nav">
       <a class="brand" href="${homeHref}" aria-label="Brazil Trade Intel home">
         ${BRAND_MARK_SVG}
-        <span class="brand-copy">Brazil Trade Intel<small>2026 freight &amp; tax concourse</small></span>
+        <span class="brand-copy">Brazil Trade Intel<small>${locale === 'cn' ? '巴西跨境算价引擎' : locale === 'pt' ? 'Custo Landed 2026' : '2026 Brazil Tax Engine'}</small></span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#calculator">${escapeHtml(copy.navCalc)}</a>
@@ -1812,12 +1812,12 @@ export function renderLocalizedLandingHtml(
     <div class="concourse-strip" aria-label="Live engine telemetry">
       <div class="wrap strip-row">
         <div class="strip-cells">
-          <span class="strip-cell flap-cell"><span>STATUTE</span><b>LEI 15.502/2026</b></span>
-          <span class="strip-cell flap-cell warn"><span>RTS CLIFF</span><b>USD 50.00</b></span>
-          <span class="strip-cell flap-cell"><span>COVERAGE</span><b>27 UFS · 4 CHANNELS</b></span>
-          <span class="strip-cell flap-cell"><span>FX BASE</span><b>USD/BRL ${locale === 'pt' ? '5,68' : '5.68'}</b></span>
+          <span class="strip-cell flap-cell"><span>${locale === 'cn' ? '税法' : locale === 'pt' ? 'Lei' : 'Rule'}</span><b>${locale === 'cn' ? '2026 巴西新税法' : 'Lei 15.502/2026'}</b></span>
+          <span class="strip-cell flap-cell warn"><span>${locale === 'cn' ? '免税线' : locale === 'pt' ? 'Degrau' : 'RTS Cliff'}</span><b>USD 50</b></span>
+          <span class="strip-cell flap-cell"><span>${locale === 'cn' ? '覆盖' : locale === 'pt' ? 'Cobertura' : 'Coverage'}</span><b>${locale === 'cn' ? '27 州 · 4 大平台' : locale === 'pt' ? '27 UFs · 4 Canais' : '27 UFs · 4 Channels'}</b></span>
+          <span class="strip-cell flap-cell"><span>${locale === 'cn' ? '汇率' : locale === 'pt' ? 'Câmbio' : 'FX'}</span><b>${locale === 'pt' ? '5,68' : '5.68'}</b></span>
         </div>
-        <span class="lamp" id="board-status-lamp">LIVE ENGINE</span>
+        <span class="lamp" id="board-status-lamp">${locale === 'cn' ? '实时可用' : locale === 'pt' ? 'Ao vivo' : 'Live'}</span>
       </div>
     </div>
 
@@ -1860,24 +1860,24 @@ export function renderLocalizedLandingHtml(
                 </div>
                 <div class="cliff-scrubber import-field">
                   <div class="scrubber-head">
-                    <span>${locale === 'cn' ? '拖动试探 $50 税负悬崖 (FOB USD)' : locale === 'pt' ? 'Deslize sobre o degrau de US$50 (FOB)' : 'Scrub across the $50 Remessa Conforme cliff'}</span>
+                    <span>${locale === 'cn' ? '拖动试探 $50 免税线' : locale === 'pt' ? 'Arraste sobre o degrau de US$50' : 'Drag across the $50 cliff'}</span>
                     <strong id="scrubber-val">$${initialFob}</strong>
                   </div>
                   <div class="scrubber-track">
                     <input id="fob-slider" type="range" min="5" max="120" step="1" value="${Math.min(120, Math.max(5, Math.round(initialFob)))}" aria-label="${escapeHtml(copy.lblFob)}" />
-                    <span class="scrubber-notch" aria-hidden="true">$50 CLIFF</span>
+                    <span class="scrubber-notch" aria-hidden="true">$50</span>
                   </div>
                 </div>
                 <div class="field-grid">
                   <div class="field full sr-only"><label for="regime">${escapeHtml(copy.lblRegime)}</label><select id="regime" name="regime"><option value="compare" selected>${escapeHtml(copy.optCompare)}</option><option value="remessa_conforme">${escapeHtml(copy.optRts)}</option><option value="formal_import">${escapeHtml(copy.optFormal)}</option><option value="domestic_brl">${escapeHtml(copy.optDomestic)}</option></select></div>
-                  <div class="field import-field"><label for="fobUsd">${escapeHtml(copy.lblFob)}</label><input id="fobUsd" name="fobUsd" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-fob" value="${initialFob}" required><span id="hint-fob" class="hint">${locale === 'cn' ? '不含头程运费的货值' : locale === 'pt' ? 'Mercadoria antes do frete' : 'Goods value before freight'}</span></div>
-                  <div class="field import-field"><label for="freightUsd">${escapeHtml(copy.lblFreight)}</label><input id="freightUsd" name="freightUsd" type="number" min="0" max="500000" step="0.01" inputmode="decimal" aria-describedby="hint-freight" value="${initialFreight}" required><span id="hint-freight" class="hint">${locale === 'cn' ? '本演示保险按 0 计算' : locale === 'pt' ? 'Seguro é 0 nesta demo' : 'Insurance is 0 in this demo'}</span></div>
-                  <div class="field domestic-field hidden"><label for="unitCostBrl">${escapeHtml(copy.lblUnitCostBrl)}</label><input id="unitCostBrl" name="unitCostBrl" type="number" min="0.01" max="5000000" step="0.01" inputmode="decimal" value="80"><span class="hint">${locale === 'cn' ? '巴西国内采购/出厂成本' : locale === 'pt' ? 'Custo do fornecedor no Brasil' : 'Local supplier cost in BRL'}</span></div>
-                  <div class="field domestic-field hidden"><label for="localFreightBrl">${escapeHtml(copy.lblLocalFreightBrl)}</label><input id="localFreightBrl" name="localFreightBrl" type="number" min="0" max="500000" step="0.01" inputmode="decimal" value="5"><span class="hint">${locale === 'cn' ? '纸箱、标签、本地头程' : locale === 'pt' ? 'Embalagem e envio local' : 'Packaging & inbound BRL'}</span></div>
-                  <div class="field full domestic-field hidden"><label for="domesticTaxPct">${escapeHtml(copy.lblDomesticTaxPct)}</label><input id="domesticTaxPct" name="domesticTaxPct" type="number" min="0" max="45" step="0.1" inputmode="decimal" value="6"><span class="hint">${locale === 'cn' ? '按售价计征（Simples Anexo I 常见 4%–14%）' : locale === 'pt' ? 'Alíquota efetiva sobre o faturamento (ex.: 6% Anexo I)' : 'Effective % on gross revenue (e.g. 6% Simples Anexo I)'}</span></div>
+                  <div class="field import-field"><label for="fobUsd">${escapeHtml(copy.lblFob)}</label><input id="fobUsd" name="fobUsd" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-fob" value="${initialFob}" required><span id="hint-fob" class="hint">${locale === 'cn' ? '商品采购价' : locale === 'pt' ? 'Valor do produto' : 'Product cost'}</span></div>
+                  <div class="field import-field"><label for="freightUsd">${escapeHtml(copy.lblFreight)}</label><input id="freightUsd" name="freightUsd" type="number" min="0" max="500000" step="0.01" inputmode="decimal" aria-describedby="hint-freight" value="${initialFreight}" required><span id="hint-freight" class="hint">${locale === 'cn' ? '国际头程运费' : locale === 'pt' ? 'Frete internacional' : 'International shipping'}</span></div>
+                  <div class="field domestic-field hidden"><label for="unitCostBrl">${escapeHtml(copy.lblUnitCostBrl)}</label><input id="unitCostBrl" name="unitCostBrl" type="number" min="0.01" max="5000000" step="0.01" inputmode="decimal" value="80"><span class="hint">${locale === 'cn' ? '本地采购价' : locale === 'pt' ? 'Custo local' : 'Local unit cost'}</span></div>
+                  <div class="field domestic-field hidden"><label for="localFreightBrl">${escapeHtml(copy.lblLocalFreightBrl)}</label><input id="localFreightBrl" name="localFreightBrl" type="number" min="0" max="500000" step="0.01" inputmode="decimal" value="5"><span class="hint">${locale === 'cn' ? '打包与本地运费' : locale === 'pt' ? 'Embalagem e envio' : 'Packing & local shipping'}</span></div>
+                  <div class="field full domestic-field hidden"><label for="domesticTaxPct">${escapeHtml(copy.lblDomesticTaxPct)}</label><input id="domesticTaxPct" name="domesticTaxPct" type="number" min="0" max="45" step="0.1" inputmode="decimal" value="6"><span class="hint">${locale === 'cn' ? '常见 4%–14%' : locale === 'pt' ? 'Comum 4%–14%' : 'Typical 4%–14%'}</span></div>
                   <div class="field"><label for="destinationUf">${escapeHtml(copy.lblUf)}</label><select id="destinationUf" name="destinationUf" required>${ufOptions}</select></div>
                   <div class="field"><label for="channel">${escapeHtml(copy.lblChannel)}</label><select id="channel" name="channel" required>${channelOptions}</select></div>
-                  <div class="field full"><label for="retailPriceBrl">${escapeHtml(copy.lblPrice)}</label><input id="retailPriceBrl" name="retailPriceBrl" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-price" value="${initialPrice}" required><span id="hint-price" class="hint">${locale === 'cn' ? '用于净利率和断层提醒' : locale === 'pt' ? 'Usado para margem e degraus' : 'Used for margin and fee-cliff checks'}</span></div>
+                  <div class="field full"><label for="retailPriceBrl">${escapeHtml(copy.lblPrice)}</label><input id="retailPriceBrl" name="retailPriceBrl" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" aria-describedby="hint-price" value="${initialPrice}" required><span id="hint-price" class="hint">${locale === 'cn' ? '前台销售价（用于算利润与跳档预警）' : locale === 'pt' ? 'Preço no anúncio (margem e degraus)' : 'Listing price (for margin & fee cliffs)'}</span></div>
                 </div>
               </fieldset>
               <div class="calc-actions">
@@ -1890,7 +1890,7 @@ export function renderLocalizedLandingHtml(
             </form>
 
             <section class="calc-result" id="calc-results" aria-live="polite" aria-label="${escapeHtml(copy.resLandedLabel)}">
-              <div class="result-kicker"><strong>${locale === 'cn' ? '实时测算结果' : locale === 'pt' ? 'Resultado ao vivo' : 'Live readout'}</strong><span id="result-freshness">${escapeHtml(copy.calcLead)}</span></div>
+              <div class="result-kicker"><strong>${locale === 'cn' ? '实时测算结果' : locale === 'pt' ? 'Resultado ao vivo' : 'Live readout'}</strong><span id="result-freshness">${locale === 'cn' ? '参考汇率 R$ 5.68 / USD' : locale === 'pt' ? 'Câmbio ref. R$ 5,68 / USD' : 'Ref. FX R$ 5.68 / USD'}</span></div>
               <div class="result-lead">
                 <div class="recommend readout-tile"><small>${escapeHtml(copy.resRegimeLabel)}</small><strong id="res-regime">${escapeHtml(ssrRegime)}</strong><p id="res-savings">${escapeHtml(ssrSavings)}</p></div>
                 <div class="active-cost readout-tile"><small>${escapeHtml(copy.resLandedLabel)}</small><strong id="res-landed-usd">${escapeHtml(ssrLandedUsd)}</strong><span id="res-landed-brl">${escapeHtml(ssrLandedBrl)}</span></div>
@@ -2296,7 +2296,7 @@ export function renderLocalizedLandingHtml(
             marginEl.classList.add(mp.netMarginPct >= 0 ? 'pos' : 'neg');
             $('res-profit').textContent = fmtBrl(mp.netProfitBrl);
             var profitSubEl = $('res-profit-sub');
-            if (profitSubEl) profitSubEl.textContent = '≈ ' + fmtUsd(mp.netProfitUsd) + ' · ' + T.net;
+            if (profitSubEl) profitSubEl.textContent = (${locale === 'cn' ? "'约 '" : "'≈ '"}) + fmtUsd(mp.netProfitUsd) + (${locale === 'cn' ? "' / 件'" : locale === 'pt' ? "' / un.'" : "' / unit'"});
             $('res-breakeven').textContent = fmtBrl(mp.breakEvenRetailPriceBrl);
             var feeText = mp.commissionPct + '% + ' + fmtBrl(mp.fixedFeeBrl) + ' ' + T.fixedFee;
             if (typeof mp.shippingProgramFeeBrl === 'number' && mp.shippingProgramFeeBrl > 0) feeText += ' + ' + fmtBrl(mp.shippingProgramFeeBrl) + ' ' + T.shippingFee;
